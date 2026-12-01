@@ -34,3 +34,7 @@ jobs:
         run: python scripts/check_blog.py
       - name: Check published report routes and rendering
         run: python scripts/check_reports.py
+      - name: Check public Research Notes RSS
+        run: python scripts/check_research_feed.py
+      - name: Test RSS eligibility and escaping through Jekyll
+        run: python scripts/test_research_feed.py

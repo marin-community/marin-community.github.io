@@ -1,0 +1,5 @@
+{%- assign published_research_notes = site.research_notes
+  | where_exp: 'note', 'note.published != false'
+  | where_exp: 'note', 'note.draft != true'
+  | where_exp: 'note', 'note.date <= site.time'
+  | sort: 'date' | reverse -%}
