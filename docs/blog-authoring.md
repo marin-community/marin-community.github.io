@@ -50,3 +50,11 @@ with descriptive alt text and captions.
 The shared layout adds the Research Note label and editorial disclosure.
 Run the build and content checks above and preview both the note and its
 archive card before submitting the PR.
+
+Published Research Notes appear in `/research-notes/feed.xml`, in the same
+date order as the archive. The feed uses each note's canonical URL as its GUID;
+keep that URL when correcting a note. `draft: true`, `published: false`, and
+future-dated notes are excluded from the feed and archive, even when the site
+build enables future blog posts. The feed contains public website content only.
+Run `python scripts/check_research_feed.py` after the Jekyll build, and
+`python scripts/test_research_feed.py` for generated fixture coverage.

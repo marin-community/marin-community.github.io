@@ -8,8 +8,10 @@ permalink: /research-notes/
   <header>
     <h1>Research Notes</h1>
     {% include research-note-disclosure.html %}
+    <p><a href="{{ '/research-notes/feed.xml' | relative_url }}">Subscribe to Research Notes via RSS</a></p>
   </header>
-  {% assign notes = site.research_notes | sort: 'date' | reverse %}
+  {% include published-research-notes.html %}
+  {% assign notes = published_research_notes %}
   {% assign days = notes | group_by_exp: 'note', "note.date | date: '%Y-%m-%d'" %}
   {% for day in days %}
   <section>
