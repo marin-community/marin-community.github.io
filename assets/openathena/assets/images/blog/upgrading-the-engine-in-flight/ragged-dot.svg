@@ -1,0 +1,210 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="494" viewBox="0 0 740 494" role="img" aria-labelledby="title desc">
+  <title id="title">Capacity-padded batched matmul versus ragged_dot</title>
+  <desc id="desc">Top: capacity-padded batched matmul reserves three rows per expert for four experts (2, 5, 0, and 1 assigned rows). Expert 1 extends past the capacity line and drops two overflow rows, while quiet and empty experts pad up to three rows (six padding rows total). Bottom: grouped matmul via ragged_dot packs all eight active rows contiguously with matching K = 3 and N = 3 dimensions, multiplies each non-empty group by its weight matrix in one kernel, skips empty expert 2, and preserves group sizes in the output with no padding or drops.</desc>
+  <style>
+    text { font-family: 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; fill: #1f1e1b; }
+    .fig-title { font-size: 16.5px; font-weight: 700; }
+    .fig-subtitle { font-size: 13px; fill: #4a433b; }
+    .fig-label { font-size: 13px; font-weight: 700; }
+    .fig-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; fill: #1f1e1b; }
+    .fig-code-title { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15.5px; font-weight: 700; fill: #1f1e1b; }
+    .fig-tick { font-size: 12px; fill: #61574d; }
+    .fig-drop { font-size: 12px; font-weight: 700; fill: #b53c26; }
+    .e0 { fill: #e9d2c5; color: #a0522d; }
+    .e1 { fill: #cde0ec; color: #2a72a0; }
+    .e2 { fill: #dbe2bf; color: #6b7f1e; }
+    .e3 { fill: #e3cee4; color: #8a4a8c; }
+    .block { stroke: currentColor; stroke-width: 1.4; }
+    .grid { fill: none; stroke: currentColor; stroke-opacity: .45; stroke-width: 1; }
+    .pad { fill: #f5efe7; stroke: #8d8276; stroke-width: 1.1; stroke-dasharray: 3 2.5; }
+    .cap-line { stroke: #1f1e1b; stroke-width: 1.5; stroke-dasharray: 5 3.5; }
+    .drop-rect { fill: url(#drop-hatch); stroke: #b53c26; stroke-width: 1.4; stroke-dasharray: 3 2; }
+    .drop-grid { fill: none; stroke: #b53c26; stroke-opacity: .4; stroke-width: 1; }
+    .arrow { fill: none; stroke: #61574d; stroke-width: 1.4; marker-end: url(#arrowhead); }
+    .skip-line { fill: none; stroke: #6b7f1e; stroke-width: 1.4; stroke-dasharray: 4 3; }
+  </style>
+  <defs>
+    <marker id="arrowhead" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#61574d"/>
+    </marker>
+    <pattern id="drop-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#f1cfc6"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#b53c26" stroke-width="1.6" stroke-opacity="0.55"/>
+    </pattern>
+
+    <!-- 3x3 weight square (K=3, N=3), centered at origin -->
+    <g id="w-sm">
+      <rect class="block" x="-15" y="-15" width="30" height="30" rx="2.5"/>
+      <path class="grid" d="M-15 -5H15 M-15 5H15 M-5 -15V15 M5 -15V15"/>
+    </g>
+    <g id="w-md">
+      <rect class="block" x="-16.5" y="-16.5" width="33" height="33" rx="3"/>
+      <path class="grid" d="M-16.5 -5.5H16.5 M-16.5 5.5H16.5 M-5.5 -16.5V16.5 M5.5 -16.5V16.5"/>
+    </g>
+
+    <!-- Top panel blocks: 3 columns (K=3 or N=3) x 14px cells = 42px wide, C=3 rows = 42px tall -->
+    <g id="top-e0" class="e0">
+      <rect class="block" width="42" height="28" rx="1.5"/>
+      <path class="grid" d="M0 14H42 M14 0V28 M28 0V28"/>
+      <rect class="pad" y="28" width="42" height="14" rx="1.5"/>
+    </g>
+    <g id="top-e1-cap" class="e1">
+      <rect class="block" width="42" height="42" rx="1.5"/>
+      <path class="grid" d="M0 14H42 M0 28H42 M14 0V42 M28 0V42"/>
+    </g>
+    <g id="top-e2">
+      <rect class="pad" y="0" width="42" height="14" rx="1.5"/>
+      <rect class="pad" y="14" width="42" height="14" rx="1.5"/>
+      <rect class="pad" y="28" width="42" height="14" rx="1.5"/>
+    </g>
+    <g id="top-e3" class="e3">
+      <rect class="block" width="42" height="14" rx="1.5"/>
+      <path class="grid" d="M14 0V14 M28 0V14"/>
+      <rect class="pad" y="14" width="42" height="14" rx="1.5"/>
+      <rect class="pad" y="28" width="42" height="14" rx="1.5"/>
+    </g>
+
+    <!-- Bottom panel packed matrix: 3 columns (K=3 / N=3) x 30px = 90px wide; 8 rows x 19px = 152px tall -->
+    <g id="packed-3col">
+      <g class="e0">
+        <rect class="block" width="90" height="38"/>
+        <path class="grid" d="M0 19H90 M30 0V38 M60 0V38"/>
+      </g>
+      <g class="e1">
+        <rect class="block" y="38" width="90" height="95"/>
+        <path class="grid" d="M0 57H90 M0 76H90 M0 95H90 M0 114H90 M30 38V133 M60 38V133"/>
+      </g>
+      <g class="e3">
+        <rect class="block" y="133" width="90" height="19"/>
+        <path class="grid" d="M30 133V152 M60 133V152"/>
+      </g>
+      <!-- Zero-row divider for empty E2 -->
+      <path d="M-5 133H95" stroke="#6b7f1e" stroke-width="2.2" stroke-dasharray="4 3"/>
+    </g>
+  </defs>
+
+  <!-- Card background -->
+  <rect width="740" height="494" fill="#ede4d8"/>
+
+  <!-- ================= TOP PANEL: Capacity-padded batched matmul ================= -->
+  <rect x="14" y="12" width="712" height="214" rx="8" fill="#e7ddd3" stroke="#cbbca9"/>
+  <text class="fig-title" x="28" y="36">Capacity-padded batched matmul</text>
+  <text class="fig-subtitle" x="28" y="55">Fixed capacity C = 3 rows per expert. Quiet experts pad; busy experts overflow and drop.</text>
+
+  <!-- Tensor shape headers -->
+  <text class="fig-mono" x="166" y="84" text-anchor="middle">lhs (E, C, K)</text>
+  <text class="fig-mono" x="375" y="84" text-anchor="middle">rhs (E, K, N)</text>
+  <text class="fig-mono" x="595" y="84" text-anchor="middle">out (E, C, N)</text>
+
+  <!-- Expert labels above lhs -->
+  <g text-anchor="middle" class="fig-tick">
+    <text x="90" y="104">E0</text>
+    <text x="141" y="104">E1</text>
+    <text x="192" y="104">E2</text>
+    <text x="243" y="104">E3</text>
+  </g>
+
+  <!-- lhs blocks (y=111, C=3 ends at y=153) -->
+  <use href="#top-e0" x="69" y="111"/>
+  <use href="#top-e1-cap" x="120" y="111"/>
+  <!-- E1 overflowing 2 rows extending past capacity line y=153..181 -->
+  <rect class="drop-rect" x="120" y="153" width="42" height="28" rx="1.5"/>
+  <path class="drop-grid" d="M120 167H162 M134 153V181 M148 153V181"/>
+  <use href="#top-e2" x="171" y="111"/>
+  <use href="#top-e3" x="222" y="111"/>
+
+  <!-- Horizontal capacity cap line across lhs -->
+  <line class="cap-line" x1="65" y1="153" x2="268" y2="153"/>
+  <text class="fig-tick" x="60" y="157" text-anchor="end">C = 3</text>
+  <text class="fig-drop" x="141" y="198" text-anchor="middle">2 dropped</text>
+  <text class="fig-tick" x="192" y="172" text-anchor="middle">empty</text>
+
+  <!-- Multiply symbol -->
+  <text class="fig-title" x="284" y="138" text-anchor="middle">×</text>
+
+  <!-- rhs weight blocks -->
+  <g text-anchor="middle" class="fig-tick">
+    <text x="318" y="104">W₀</text>
+    <text x="356" y="104">W₁</text>
+    <text x="394" y="104">W₂</text>
+    <text x="432" y="104">W₃</text>
+  </g>
+  <use class="e0" href="#w-sm" x="318" y="132"/>
+  <use class="e1" href="#w-sm" x="356" y="132"/>
+  <use class="e2" href="#w-sm" x="394" y="132"/>
+  <use class="e3" href="#w-sm" x="432" y="132"/>
+
+  <!-- Arrow to out -->
+  <path class="arrow" d="M456 132H484"/>
+
+  <!-- out blocks (aligned at y=111..153) -->
+  <g text-anchor="middle" class="fig-tick">
+    <text x="519" y="104">E0</text>
+    <text x="570" y="104">E1</text>
+    <text x="621" y="104">E2</text>
+    <text x="672" y="104">E3</text>
+  </g>
+  <use href="#top-e0" x="498" y="111"/>
+  <use href="#top-e1-cap" x="549" y="111"/>
+  <use href="#top-e2" x="600" y="111"/>
+  <use href="#top-e3" x="651" y="111"/>
+  <text class="fig-tick" x="595" y="178" text-anchor="middle">6 padding rows computed</text>
+  <text class="fig-tick" x="595" y="196" text-anchor="middle">K = 3, N = 3 across all blocks</text>
+
+  <!-- ================= BOTTOM PANEL: ragged_dot ================= -->
+  <!-- Code-styled ragged_dot pill in heading -->
+  <rect x="18" y="242" width="108" height="23" rx="4" fill="#e7ddd3" stroke="#cbbca9"/>
+  <text class="fig-code-title" x="72" y="259" text-anchor="middle">ragged_dot</text>
+  <text class="fig-title" x="134" y="259">handles variable-size groups in one kernel</text>
+  <text class="fig-subtitle" x="18" y="280">Groups can differ in size or be empty, with no padding and no dropped rows.</text>
+
+  <!-- Column headers -->
+  <text class="fig-mono" x="176" y="305" text-anchor="middle">lhs (M, K)</text>
+  <text class="fig-mono" x="378" y="305" text-anchor="middle">rhs (E, K, N)</text>
+  <text class="fig-mono" x="596" y="305" text-anchor="middle">out (M, N)</text>
+
+  <!-- Packed lhs and out matrices (y=316..468) -->
+  <use href="#packed-3col" x="131" y="316"/>
+  <use href="#packed-3col" x="551" y="316"/>
+
+  <!-- Clean expert labels on left (no multiplication dots) -->
+  <g class="fig-label" text-anchor="end">
+    <text x="118" y="340">E0</text>
+    <text x="118" y="405">E1</text>
+    <text x="118" y="447" fill="#6b7f1e">E2</text>
+    <text x="118" y="464">E3</text>
+  </g>
+  <text class="fig-tick" x="100" y="447" text-anchor="end">empty</text>
+
+  <!-- Connecting arrows through matching weights -->
+  <path class="arrow" d="M229 335H334"/>
+  <path class="arrow" d="M412 335H543"/>
+
+  <path class="arrow" d="M229 387H334"/>
+  <path class="arrow" d="M412 387H543"/>
+
+  <!-- Subtle dashed olive guide from E2 divider to skipped W2 -->
+  <path class="skip-line" d="M229 449L336 427"/>
+
+  <!-- E3 arrow through W3 -->
+  <path class="arrow" d="M229 459L334 466"/>
+  <path class="arrow" d="M412 466L543 459"/>
+
+  <!-- Weight stack rhs (E, K, N) with K=3, N=3 cells -->
+  <g class="fig-label">
+    <use class="e0" href="#w-md" x="358" y="335"/>
+    <text x="383" y="340">W₀</text>
+
+    <use class="e1" href="#w-md" x="358" y="387"/>
+    <text x="383" y="392">W₁</text>
+
+    <g opacity="0.52">
+      <rect x="344" y="413" width="28" height="28" rx="3" fill="#e7ddd3" stroke="#6b7f1e" stroke-width="1.3" stroke-dasharray="3 2.5"/>
+      <path d="M344 422.3H372 M344 431.7H372 M353.3 413V441 M362.7 413V441" stroke="#6b7f1e" stroke-opacity="0.35" fill="none"/>
+    </g>
+    <text class="fig-tick" x="383" y="431">W₂ skipped</text>
+
+    <use class="e3" href="#w-md" x="358" y="466"/>
+    <text x="383" y="471">W₃</text>
+  </g>
+</svg>

@@ -1,0 +1,110 @@
+<svg aria-labelledby="dropless-title dropless-desc" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 312" width="740" height="312" role="img">
+  <title id="dropless-title">Dropless training reaches the same held-out loss in fewer steps</title>
+  <desc id="dropless-desc">Both d768 runs were evaluated without drops. Dropless held-out loss is lower from step 2,999 onward. At step 10,827, losses were 2.6787 nats for pooled-wave and 2.6741 nats for dropless, a gap of 0.0046 nats. At that checkpoint, dropless took about 1% fewer steps to match pooled-wave loss (1.011×).</desc>
+  <style>
+    text { font-family: 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; }
+    .fig-title { font-size: 16px;
+       font-weight: 700; fill: #1f1e1b; }
+    .fig-subtitle { font-size: 12.5px; fill: #4a433b; }
+    .fig-label { font-size: 12.5px;
+       font-weight: 700; fill: #1f1e1b; }
+    .fig-value { font-size: 12.5px;
+       font-weight: 700; fill: #1f1e1b; }
+    .fig-tick { font-size: 11.5px; fill: #61574d; }
+    .pooled-label { fill: #a0522d; }
+    .dropless-label { fill: #6b7f1e; }
+    .grid { stroke: #d6c8b8; stroke-dasharray: 3 3; }
+    .axis { stroke: #8d8276; }
+    .rule { stroke: #cbbca9; }
+    .reference { stroke: #8d8276; stroke-dasharray: 5 3; }
+    .leader { stroke-width: 1; }
+    .trace { fill: none; stroke-width: 2;
+       stroke-linecap: round; stroke-linejoin: round; }
+    .pooled { stroke: #a0522d; }
+    .dropless { stroke: #6b7f1e; }
+  </style>
+  <rect width="740" height="312" fill="#ede4d8" />
+  <text x="24" y="32" text-anchor="start" class="fig-title">Dropless training reaches the same held-out loss in fewer steps</text>
+  <text x="24" y="53" text-anchor="start" class="fig-subtitle">Controlled one-rack d768 experiment · both runs evaluated without drops</text>
+  <text x="24" y="88" text-anchor="start" class="fig-label">Held-out loss</text>
+  <text x="24" y="106" text-anchor="start" class="fig-tick">Final three checkpoints · nats</text>
+  <text x="387" y="88" text-anchor="start" class="fig-label">Equivalent-step speedup</text>
+  <text x="387" y="106" text-anchor="start" class="fig-tick">Pooled-wave steps ÷ dropless steps to match loss</text>
+  <defs>
+    <clipPath id="eval-loss">
+      <rect x="65" y="125" width="205" height="159" />
+    </clipPath>
+    <clipPath id="eval-speedup">
+      <rect x="432" y="125" width="277" height="159" />
+    </clipPath>
+  </defs>
+  <rect x="65" y="125" width="205" height="159" fill="#f5efe7" />
+  <line x1="65" y1="284.0" x2="270" y2="284.0" class="grid" />
+  <text x="57" y="288.0" text-anchor="end" class="fig-tick">2.665</text>
+  <line x1="65" y1="244.25" x2="270" y2="244.25" class="grid" />
+  <text x="57" y="248.25" text-anchor="end" class="fig-tick">2.690</text>
+  <line x1="65" y1="204.5" x2="270" y2="204.5" class="grid" />
+  <text x="57" y="208.5" text-anchor="end" class="fig-tick">2.715</text>
+  <line x1="65" y1="164.75" x2="270" y2="164.75" class="grid" />
+  <text x="57" y="168.75" text-anchor="end" class="fig-tick">2.740</text>
+  <line x1="65" y1="125.0" x2="270" y2="125.0" class="grid" />
+  <text x="57" y="129.0" text-anchor="end" class="fig-tick">2.765</text>
+  <line x1="91.65" y1="125" x2="91.65" y2="284" class="grid" />
+  <text x="91.65" y="301" text-anchor="middle" class="fig-tick">8,999</text>
+  <line x1="180.78" y1="125" x2="180.78" y2="284" class="grid" />
+  <text x="180.78" y="301" text-anchor="middle" class="fig-tick">9,999</text>
+  <line x1="254.58" y1="125" x2="254.58" y2="284" class="grid" />
+  <text x="254.58" y="301" text-anchor="middle" class="fig-tick">10,827</text>
+  <line x1="65" y1="284" x2="270" y2="284" class="axis" />
+  <g clip-path="url(#eval-loss)">
+    <polyline points="91.65,145.352 180.78,210.542 254.58,262.217" class="trace pooled" />
+    <circle cx="91.65" cy="145.352" r="3" fill="#a0522d" />
+    <circle cx="180.78" cy="210.542" r="3" fill="#a0522d" />
+    <circle cx="254.58" cy="262.217" r="3" fill="#a0522d" />
+  </g>
+  <line x1="258.58000000000004" y1="262.217" x2="275" y2="248.21699999999998" class="leader pooled" />
+  <text x="280" y="252.21699999999998" text-anchor="start" class="fig-value pooled-label">2.679 pooled-wave</text>
+  <g clip-path="url(#eval-loss)">
+    <polyline points="91.65,152.825 180.78,218.174 254.58,269.531" class="trace dropless" />
+    <circle cx="91.65" cy="152.825" r="3" fill="#6b7f1e" />
+    <circle cx="180.78" cy="218.174" r="3" fill="#6b7f1e" />
+    <circle cx="254.58" cy="269.531" r="3" fill="#6b7f1e" />
+  </g>
+  <line x1="258.58000000000004" y1="269.531" x2="275" y2="281.531" class="leader dropless" />
+  <text x="280" y="285.531" text-anchor="start" class="fig-value dropless-label">2.674 dropless</text>
+  <rect x="432" y="125" width="277" height="159" fill="#f5efe7" />
+  <line x1="432" y1="264.125" x2="709" y2="264.125" class="grid" />
+  <text x="424" y="268.125" text-anchor="end" class="fig-tick">1.00×</text>
+  <line x1="432" y1="224.375" x2="709" y2="224.375" class="grid" />
+  <text x="424" y="228.375" text-anchor="end" class="fig-tick">1.01×</text>
+  <line x1="432" y1="184.625" x2="709" y2="184.625" class="grid" />
+  <text x="424" y="188.625" text-anchor="end" class="fig-tick">1.02×</text>
+  <line x1="432" y1="144.875" x2="709" y2="144.875" class="grid" />
+  <text x="424" y="148.875" text-anchor="end" class="fig-tick">1.03×</text>
+  <line x1="446.278" y1="125" x2="446.278" y2="284" class="grid" />
+  <text x="446.278" y="301" text-anchor="middle" class="fig-tick">2,000</text>
+  <line x1="531.948" y1="125" x2="531.948" y2="284" class="grid" />
+  <text x="531.948" y="301" text-anchor="middle" class="fig-tick">5,000</text>
+  <line x1="617.619" y1="125" x2="617.619" y2="284" class="grid" />
+  <text x="617.619" y="301" text-anchor="middle" class="fig-tick">8,000</text>
+  <line x1="703.289" y1="125" x2="703.289" y2="284" class="grid" />
+  <text x="703.289" y="301" text-anchor="middle" class="fig-tick">11,000</text>
+  <line x1="432" y1="284" x2="709" y2="284" class="axis" />
+  <line x1="432" y1="264.125" x2="709" y2="264.125" class="reference" />
+  <text x="701" y="258.125" text-anchor="end" class="fig-tick">Pooled-wave baseline</text>
+  <g clip-path="url(#eval-speedup)">
+    <polyline points="446.25,266.908 474.806,159.582 503.363,251.802 531.92,201.717 560.477,214.835 589.033,219.207 617.59,210.065 646.147,213.245 674.703,217.22 698.348,220.4" class="trace dropless" />
+    <circle cx="446.25" cy="266.908" r="3" fill="#6b7f1e" />
+    <circle cx="474.806" cy="159.582" r="3" fill="#6b7f1e" />
+    <circle cx="503.363" cy="251.802" r="3" fill="#6b7f1e" />
+    <circle cx="531.92" cy="201.717" r="3" fill="#6b7f1e" />
+    <circle cx="560.477" cy="214.835" r="3" fill="#6b7f1e" />
+    <circle cx="589.033" cy="219.207" r="3" fill="#6b7f1e" />
+    <circle cx="617.59" cy="210.065" r="3" fill="#6b7f1e" />
+    <circle cx="646.147" cy="213.245" r="3" fill="#6b7f1e" />
+    <circle cx="674.703" cy="217.22" r="3" fill="#6b7f1e" />
+    <circle cx="698.348" cy="220.4" r="3" fill="#6b7f1e" />
+  </g>
+  <line x1="698.348" y1="206.4" x2="698.348" y2="215.4" class="leader dropless" />
+  <text x="705.348" y="202.4" text-anchor="end" class="fig-value dropless-label">1.011×</text>
+</svg>

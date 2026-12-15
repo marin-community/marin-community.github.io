@@ -1,5 +1,56 @@
 [
   {
+    "source_url": "https://openathena.ai/blog/upgrading-the-engine-in-flight/",
+    "title": "Upgrading the Engine in Flight: Improving Expert Parallelism during Marin 535B-A23B Pre-Training",
+    "date": "2026-12-14",
+    "authors": [
+      "Matt Wittmann",
+      "Mark Muchane"
+    ],
+    "tags": [
+      "DEEP DIVE",
+      "MARIN",
+      "MOCHI"
+    ],
+    "source_content_sha256": "d4a56f53fb57e5d0594610e92f16dfec1600c3e15f2a5e5b93fe5007d7c192e3",
+    "classification_reviewed_on": "2026-12-15",
+    "status": "included",
+    "reason": "Full-article classification: Technical retrospective of expert parallelism and kernel engineering during Marin 535B-A23B pretraining, with evidence from paired tests and the training run.",
+    "post": "_posts/2026-12-14-upgrading-the-engine-in-flight.html",
+    "mirrored_html_sha256": "258bfdad14a20ddad1e50297f8db3e288dae908180752aa681aeedfe8fc53f43",
+    "assets": {
+      "assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/balanced-copy-blocks.svg": "257f7226b5c1425959990fa03f37a173640f2d7b42e20bd404fdacf4f127f6cf",
+      "assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/buffer-granularity-drops.svg": "fa31cc952c64dc9754f96d4a3dd5e06633f374571f943154b0e3ae98f0c43864",
+      "assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/dropless-eval-quality.svg": "3c81934f124b7cda94a27e35548771d201cbcc80fd8f22b3fd64ba2a664a27c6",
+      "assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/expert-sorted-layout.svg": "5b604ef59643d88163555017f89ffa107088af0840c16381b00da3cef6384713",
+      "assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/hero-run-trajectory.svg": "dfdbb9c6df266d461af5c59f432d71173cf11bd63df93e8cfe6e2bcee9ba0091",
+      "assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/imbalance-mitigations.svg": "172c38b9b03d998461c0d90f0678783ae3a5867a545f7d6d8df31f503f280c53",
+      "assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/lead-mfu-climb.svg": "b3c1d77444b59d11d5faff67ddaf592389281f778ed1be33e311d0f83e6045a6",
+      "assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/paired-control-gate.svg": "bd7af2d4b7bb6726d0075ca3f3ea482b064b3c25158a7e74077538826f687835",
+      "assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/ragged-dot.svg": "0c9329d94eef969a4abd23caf0f42beb45c29d89065a13b8a2ea7b7eb48bb9c6",
+      "assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/ragged-ep-walkthrough.svg": "a7c4eb39b193eb121d67341000b6a0256d72e3b8836e1297b2ee00d202027d4c",
+      "assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/sft-load-and-drops.svg": "aa39a4a9a2cd7af7f0ae81df3efd63a555a45209f67d93651d20168a74f77bec",
+      "assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/transport-speedup-waterfall.svg": "f5a4e1d6bd861a3e0d6153daa16e8ee19848ed9e7c8a985b758d0ab6bd539728",
+      "assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/two-pass-overlap.svg": "a3d2d7f09491fd99f30587ee0a5e3ef78e45900bc498c8b8a9a8e0cb77af9ea4",
+      "assets/openathena/js/expandable-figures.js": "cc86a45cdce1dc1d3e58aa38d2d3ea1a424777a1b2e268949d1fe352b736c70f",
+      "assets/openathena/js/github-hovercards.js": "a268dcc4bbddda27c7bf7f2e6b74373b6985d113152fda6d92718019fefa1252",
+      "assets/openathena/js/ragged-ep/balanced-copy-blocks.js": "af964b006c1131234f7de70f3f4b85940d685dd9b240c77bf9cccc24cd8a09b7",
+      "assets/openathena/js/ragged-ep/buffer-granularity-drops.js": "4848dc0726cc7347a7354f8e3046e9ffdc3a9ac7d443cac7903b6c615604df10",
+      "assets/openathena/js/ragged-ep/expert-sorted-layout.js": "885ade21d2ebcb212ec0fe54d9ce5767fc1b7d5f4eb950e0d8dbb4de752f3d3b",
+      "assets/openathena/js/ragged-ep/figure-player.js": "ba2644c9e89f653ea82da4f0307d0b6db2fada6967f05891a498a31a4a7ec05c",
+      "assets/openathena/js/ragged-ep/imbalance-mitigations.js": "faa233accaf39c712be06b6772bfff398383381f450835630f85b88cc7a68b9a",
+      "assets/openathena/js/ragged-ep/mount.js": "79496068d4421c1893ff612a71453be84c2a5bd393a28abf326a9a66b4a5a5fd",
+      "assets/openathena/js/ragged-ep/ragged-ep-walkthrough.js": "98cbb389e2cef505b0d849ddce523bc166ceb2ed419084ff3c9e84350c8b2076",
+      "assets/openathena/js/ragged-ep/two-pass-overlap.data.json": "b045bf3cf9d886a87a7fba73bca5c4fc039cddadf8f63012f4eed44fbc434922",
+      "assets/openathena/js/ragged-ep/two-pass-overlap.js": "62173e67cda9b991ede35b935000d891fb53f7762092d0dcca1a053342f42caf"
+    },
+    "external_dependencies": [
+      "https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js",
+      "https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/atom-one-light.min.css",
+      "https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"
+    ]
+  },
+  {
     "source_url": "https://openathena.ai/blog/marin-mochi-pretraining-checkpoints/",
     "title": "Initial Pre-Training Checkpoints for Marin “Mochi” 535B-A23B",
     "date": "2026-11-17",

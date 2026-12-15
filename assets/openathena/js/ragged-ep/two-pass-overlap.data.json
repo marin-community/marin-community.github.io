@@ -1,0 +1,332 @@
+{
+  "title": "One MoE layer forward pass: transfer buffers and overlap across four schedules",
+  "provenance": {
+    "source": "XProf traces on one GB200 rack (hero recipe, step 144,000, Sep 24 & Sep 26\u201327 2026); marin#8317#issuecomment-5821773936, marin#9179, marin#9481",
+    "notes": [
+      "Pass-0 serialized forward timings are measured: dispatch 3.4 ms, expert GEMMs 8.8 ms, combine 3.4 ms; pass-1 lengths drawn equal to pass-0.",
+      "Shared experts split as in trace (~2.6 ms up-proj + routing/stats, drawn as 3.4 ms for visual simplicity; ~3.4 ms down-proj).",
+      "One-pass view is illustrative/derived at 2x pass-0 lengths; paired A/B on Sep 27 measured 58.2% vs 58.3% communication hidden (shown as 60% matching the serialized baseline).",
+      "Overlapped large-copy-kernel view is illustrative of August 2,048-block runs where copy kernel held all SMs and stalled concurrent GEMMs (no net speedup; full-step hidden % not reported).",
+      "Overlapped small-copy-kernel view reflects <=32 SMs copy kernel (marin#9179) + relaxed barriers + PGLE (marin#9481): ~15\u201319% GEMM contention during overlap, full-step collective hidden rises 60.5% -> 81.0% (exposure 40% -> 19%), step time 13.94 -> 13.72 s (-1.6%).",
+      "Transfer buffer unit = 1.72 GiB (one two-pass [capacity, latent] bf16 buffer: ~301.5k rows x 3072 x 2 B)."
+    ]
+  },
+  "unit_buffer_gib": 1.72,
+  "contention_factor_small_kernel": 1.15,
+  "contention_factor_large_kernel": 2.0,
+  "schedules": [
+    {
+      "id": "one-pass",
+      "label": "One pass",
+      "transfer_buffers_units": 4,
+      "transfer_buffers_gib_est": 6.9,
+      "full_step_comm_hidden_pct": 60,
+      "full_step_comm_exposed_pct": 40,
+      "combine_done_ms": 31.2,
+      "bars": [
+        {
+          "id": "s1",
+          "lane": "compute",
+          "label": "shared experts",
+          "kind": "shared",
+          "from_ms": 0.0,
+          "to_ms": 3.4
+        },
+        {
+          "id": "d0",
+          "lane": "transport",
+          "label": "dispatch",
+          "kind": "dispatch",
+          "from_ms": 0.0,
+          "to_ms": 6.8
+        },
+        {
+          "id": "g0",
+          "lane": "compute",
+          "label": "expert GEMMs",
+          "kind": "gemm",
+          "from_ms": 6.8,
+          "to_ms": 24.4
+        },
+        {
+          "id": "c0",
+          "lane": "transport",
+          "label": "combine",
+          "kind": "combine",
+          "from_ms": 24.4,
+          "to_ms": 31.2
+        },
+        {
+          "id": "s2",
+          "lane": "compute",
+          "label": "shared experts",
+          "kind": "shared",
+          "from_ms": 24.4,
+          "to_ms": 27.8
+        }
+      ],
+      "idle_compute_ms": [
+        [
+          3.4,
+          6.8
+        ],
+        [
+          27.8,
+          31.2
+        ]
+      ]
+    },
+    {
+      "id": "two-pass-serialized",
+      "label": "Two passes, serialized",
+      "transfer_buffers_units": 2,
+      "transfer_buffers_gib_est": 3.45,
+      "full_step_comm_hidden_pct": 60,
+      "full_step_comm_exposed_pct": 40,
+      "barrier_ms": 15.6,
+      "combine_done_ms": 31.2,
+      "bars": [
+        {
+          "id": "s1",
+          "lane": "compute",
+          "label": "shared experts",
+          "kind": "shared",
+          "from_ms": 0.0,
+          "to_ms": 3.4
+        },
+        {
+          "id": "d0",
+          "lane": "transport",
+          "label": "dispatch",
+          "pass": 0,
+          "kind": "dispatch",
+          "from_ms": 0.0,
+          "to_ms": 3.4
+        },
+        {
+          "id": "g0",
+          "lane": "compute",
+          "label": "GEMMs",
+          "pass": 0,
+          "kind": "gemm",
+          "from_ms": 3.4,
+          "to_ms": 12.2
+        },
+        {
+          "id": "c0",
+          "lane": "transport",
+          "label": "combine",
+          "pass": 0,
+          "kind": "combine",
+          "from_ms": 12.2,
+          "to_ms": 15.6
+        },
+        {
+          "id": "d1",
+          "lane": "transport",
+          "label": "dispatch",
+          "pass": 1,
+          "kind": "dispatch",
+          "from_ms": 15.6,
+          "to_ms": 19.0
+        },
+        {
+          "id": "g1",
+          "lane": "compute",
+          "label": "GEMMs",
+          "pass": 1,
+          "kind": "gemm",
+          "from_ms": 19.0,
+          "to_ms": 27.8
+        },
+        {
+          "id": "c1",
+          "lane": "transport",
+          "label": "combine",
+          "pass": 1,
+          "kind": "combine",
+          "from_ms": 27.8,
+          "to_ms": 31.2
+        },
+        {
+          "id": "s2",
+          "lane": "compute",
+          "label": "shared experts",
+          "kind": "shared",
+          "from_ms": 27.8,
+          "to_ms": 31.2
+        }
+      ],
+      "idle_compute_ms": [
+        [
+          12.2,
+          19.0
+        ]
+      ]
+    },
+    {
+      "id": "two-pass-overlapped-large",
+      "label": "Overlapped, full-GPU copy kernel",
+      "transfer_buffers_units": 3,
+      "transfer_buffers_gib_est": 5.2,
+      "full_step_comm_hidden_pct": null,
+      "full_step_comm_exposed_pct": null,
+      "combine_done_ms": 31.2,
+      "bars": [
+        {
+          "id": "s1",
+          "lane": "compute",
+          "label": "shared experts",
+          "kind": "shared",
+          "from_ms": 0.0,
+          "to_ms": 3.4
+        },
+        {
+          "id": "d0",
+          "lane": "transport",
+          "label": "dispatch",
+          "pass": 0,
+          "kind": "dispatch",
+          "from_ms": 0.0,
+          "to_ms": 3.4
+        },
+        {
+          "id": "d1",
+          "lane": "transport",
+          "label": "dispatch",
+          "pass": 1,
+          "kind": "dispatch",
+          "from_ms": 3.4,
+          "to_ms": 6.8
+        },
+        {
+          "id": "g0",
+          "lane": "compute",
+          "label": "GEMMs (stalled)",
+          "pass": 0,
+          "kind": "gemm",
+          "from_ms": 3.4,
+          "to_ms": 15.6
+        },
+        {
+          "id": "c0",
+          "lane": "transport",
+          "label": "combine",
+          "pass": 0,
+          "kind": "combine",
+          "from_ms": 15.6,
+          "to_ms": 19.0
+        },
+        {
+          "id": "g1",
+          "lane": "compute",
+          "label": "GEMMs (stalled)",
+          "pass": 1,
+          "kind": "gemm",
+          "from_ms": 15.6,
+          "to_ms": 27.8
+        },
+        {
+          "id": "c1",
+          "lane": "transport",
+          "label": "combine",
+          "pass": 1,
+          "kind": "combine",
+          "from_ms": 27.8,
+          "to_ms": 31.2
+        },
+        {
+          "id": "s2",
+          "lane": "compute",
+          "label": "shared experts",
+          "kind": "shared",
+          "from_ms": 27.8,
+          "to_ms": 31.2
+        }
+      ],
+      "idle_compute_ms": []
+    },
+    {
+      "id": "two-pass-overlapped-small",
+      "label": "Overlapped, <=32-SM copy kernel + PGLE",
+      "transfer_buffers_units": 3,
+      "transfer_buffers_gib_est": 5.2,
+      "full_step_comm_hidden_pct": 81,
+      "full_step_comm_exposed_pct": 19,
+      "combine_done_ms": 25.42,
+      "bars": [
+        {
+          "id": "s1",
+          "lane": "compute",
+          "label": "shared experts",
+          "kind": "shared",
+          "from_ms": 0.0,
+          "to_ms": 3.4
+        },
+        {
+          "id": "d0",
+          "lane": "transport",
+          "label": "dispatch",
+          "pass": 0,
+          "kind": "dispatch",
+          "from_ms": 0.0,
+          "to_ms": 3.4
+        },
+        {
+          "id": "d1",
+          "lane": "transport",
+          "label": "dispatch",
+          "pass": 1,
+          "kind": "dispatch",
+          "from_ms": 3.4,
+          "to_ms": 6.8
+        },
+        {
+          "id": "g0",
+          "lane": "compute",
+          "label": "GEMMs",
+          "pass": 0,
+          "kind": "gemm",
+          "from_ms": 3.4,
+          "to_ms": 12.71
+        },
+        {
+          "id": "c0",
+          "lane": "transport",
+          "label": "combine",
+          "pass": 0,
+          "kind": "combine",
+          "from_ms": 12.71,
+          "to_ms": 16.11
+        },
+        {
+          "id": "g1",
+          "lane": "compute",
+          "label": "GEMMs",
+          "pass": 1,
+          "kind": "gemm",
+          "from_ms": 12.71,
+          "to_ms": 22.02
+        },
+        {
+          "id": "c1",
+          "lane": "transport",
+          "label": "combine",
+          "pass": 1,
+          "kind": "combine",
+          "from_ms": 22.02,
+          "to_ms": 25.42
+        },
+        {
+          "id": "s2",
+          "lane": "compute",
+          "label": "shared experts",
+          "kind": "shared",
+          "from_ms": 22.02,
+          "to_ms": 25.42
+        }
+      ],
+      "idle_compute_ms": []
+    }
+  ]
+}

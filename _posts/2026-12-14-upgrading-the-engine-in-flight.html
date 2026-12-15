@@ -1,0 +1,490 @@
+---
+layout: mirror
+post_kind: mirror
+title: 'Upgrading the Engine in Flight: Improving Expert Parallelism during Marin
+  535B-A23B Pre-Training'
+authors:
+- Matt Wittmann
+- Mark Muchane
+date: '2026-12-14'
+categories: blog
+description: Kernel work during the Marin 535B-A23B run cut token-assignment drops
+  from 3.4% to 0.01% and raised MFU from 21.5% to 29.4%, using XLA's ragged all-to-all
+  for expert-parallel transport.
+source_url: https://openathena.ai/blog/upgrading-the-engine-in-flight/
+canonical_url: https://www.openathena.ai/blog/upgrading-the-engine-in-flight/
+source_content_sha256: d4a56f53fb57e5d0594610e92f16dfec1600c3e15f2a5e5b93fe5007d7c192e3
+excerpt: Kernel work during the Marin 535B-A23B run cut token-assignment drops from
+  3.4% to 0.01% and raised MFU from 21.5% to 29.4%, using XLA's ragged all-to-all
+  for expert-parallel transport.
+---
+{% raw %}
+<div class="blog-post-body">
+<aside class="blog-toc">
+<nav class="blog-toc-nav">
+<div class="blog-toc-title">Contents</div>
+<ol class="blog-toc-list"></ol>
+</nav>
+<details class="blog-toc-mobile">
+<summary class="blog-toc-title">Contents</summary>
+<ol class="blog-toc-list"></ol>
+</details>
+</aside>
+<div class="blog-post-content project-detail-body">
+<h2 id="summary">Summary<a aria-label="Link to section: Summary" class="heading-anchor" href="#summary"></a></h2>
+<ul>
+<li>Following the launch of Marin’s 535B-A23B pre-training run, we continued to iterate on kernels, reducing token-assignment drop rate from 3.4% to 0.01% and increasing model FLOPs utilization (MFU) from 21.5% at launch to 29.4% at 4k context, compressing our pre-training schedule by about three weeks.</li>
+<li>We evaluated several approaches to improving our expert-parallel mixture-of-experts (MoE) implementation, including porting Cursor’s Mixture-of-Kittens (MoK) to our stack. In the end we were able to get good performance from an approach using the stock XLA <code>ragged_all_to_all</code> collective for transport; <a href="https://github.com/openxla/xla/pull/47928">one of our performance fixes</a> is upstreamed and ships in JAX 0.12.</li>
+<li>We restarted the live run several times to deploy kernel improvements, each time rewinding several hundred steps to validate the new run step-by-step against the old.</li>
+<li>To keep drop rate low during long-context training and supervised fine-tuning (SFT) with frozen router biases, we combined coarser receive buffers with established load-balancing techniques (load-aware expert placement, replicated hot experts); we also found iterated “mop-up” passes for overflow tokens a promising route to dropless EP with negligible throughput cost.</li>
+</ul>
+<figure><img alt="A staircase chart of MFU over the 390k steps of pre-training. At 4K context MFU starts at 21.5% on the launch backend on August 19, rises to 23.1% with the September 9 ragged EP swap (token drops fell from 3.4% to 0.01%), 24.1% with the copy kernel on September 15, 26.8% with FlashAttention-4, tail-mask removal and coordinated garbage collection on September 23, and 29.4% with the MoE kernels on October 9. Dashed segments show the 16K context extension at 30.7% from October 14 and the 65K extension at 33.3% from November 2, where longer sequences inflate MFU." src="/assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/lead-mfu-climb.svg"/><figcaption><strong>Figure 1:</strong> Kernel improvements over the course of the run took us from 21.5% MFU at launch to 29.4% at the end of 4K-context pre-training. Dashed segments show the later 16K and 65K context extensions, where longer sequences add attention FLOPs and inflate MFU.</figcaption></figure>
+<h2 id="where-we-started">Where we started<a aria-label="Link to section: Where we started" class="heading-anchor" href="#where-we-started"></a></h2>
+<p>In August 2026, Marin launched pre-training of Mochi, a 535B-A23B MoE.
+It was our largest MoE by far, and also our first large run on GPUs.</p>
+<p>Leading up to the pre-training launch, we evaluated<sup class="footnote-ref" id="fnref-1"><a href="#fn-1">1</a></sup> several open-source expert-parallel MoE implementations and found none that fit our case: they were slow on our GB200 NVL72s, had unacceptable restrictions such as short sequence length limits, or were difficult to integrate with our JAX/XLA stack.</p>
+<p>When our GB200 compute allotment arrived early with the EP backend question not yet settled, Rafal Wojdyla led the effort to implement an initial backend capable of training the model we wanted with an acceptable token-assignment drop rate (3.4%) and MFU (21.5%).
+See <a href="https://openathena.ai/blog/expert-parallelism/">Expert Parallelism at Hero Scale</a> for the full story.</p>
+<p>Based on our starting MFU, we planned for pre-training to conclude in about 3 months, near the end of November.
+At the same time, we were optimistic that continued kernel improvements during the run would compress this timeline.</p>
+<p>The initial ~3% drop rate was reasonable for early pre-training, but we expected it to rise later in the run, during long-context extension and later during SFT.
+At longer contexts, fewer examples are packed into each batch; because Mochi balances expert load at the batch level, sequence-level skew averages out less and the drop rate is higher.
+During SFT, we simultaneously change the data distribution and freeze the router biases that balance expert load,<sup class="footnote-ref" id="fnref-2"><a href="#fn-2">2</a></sup>
+exacerbating the problem.
+Starting from a 3.4% baseline did not give us a lot of headroom to keep drop rate under control in later training.</p>
+<h2 id="why-tokens-get-dropped">Why tokens get dropped<a aria-label="Link to section: Why tokens get dropped" class="heading-anchor" href="#why-tokens-get-dropped"></a></h2>
+<p>In MoE models, tokens are routed to a subset of experts. Mochi uses the “token-choice top-$k$” scheme: a router model produces a $(T, E)$ matrix of affinities between $T$ tokens and $E$ experts, and we assign each token its top $k$ experts by affinity. In this scheme, the number of tokens routed to each expert is variable.</p>
+<p>Typically, there are two places where tokens may be dropped in expert-parallel MoE implementations:</p>
+<ol>
+<li>Computation of the expert feed-forward network (FFN) layers as a single batched matrix multiply (GEMM), requiring padding or truncation in the token axis</li>
+<li>Moving tokens between GPUs, where collectives use fixed-size buffers</li>
+</ol>
+<p>Note that when we say “dropped” here we do not mean that a token is removed from the sequence. Instead this means that a single token-to-expert assignment is skipped; the token still receives outputs from its other active experts. If all $k$ of a token’s expert assignments are dropped, the token still passes through the shared experts and residual connection.</p>
+<h3 id="the-expert-matmul">The expert matmul<a aria-label="Link to section: The expert matmul" class="heading-anchor" href="#the-expert-matmul"></a></h3>
+<p>Ideally, we would compute all experts with a single batched GEMM, but the variable number of tokens per expert complicates this. One simple workaround is to place a reasonable upper bound on the number of tokens per expert (typically the uniform load multiplied by a “capacity factor”), and pad or truncate each expert’s segment. This was the approach taken by early large MoEs such as GShard,<sup class="footnote-ref" id="fnref-3"><a href="#fn-3">3</a></sup> Switch Transformer,<sup class="footnote-ref" id="fnref-4"><a href="#fn-4">4</a></sup> and GLaM.<sup class="footnote-ref" id="fnref-5"><a href="#fn-5">5</a></sup> When tokens routed to an expert exceed its capacity, assignments are dropped: this is the first place where drops arise.</p>
+<p>Most modern MoE implementations replace the batched GEMM with a “grouped GEMM” op designed for exactly this use case; it multiplies blocks of rows of different sizes, each by its own matrix, in a single kernel.<sup class="footnote-ref" id="fnref-6"><a href="#fn-6">6</a></sup>
+In JAX, this is <a href="https://docs.jax.dev/en/latest/_autosummary/jax.lax.ragged_dot.html"><code>jax.lax.ragged_dot</code></a>.
+This eliminates the need for capacity padding and dropping tokens in the expert FFN computation.</p>
+<figure><img alt="Top: capacity-padded batched matmul with fixed capacity C = 3 per expert across four experts, where Expert 1 extends past the capacity line and drops two overflow rows while quiet and empty experts compute six padding rows. Bottom: ragged_dot packs all eight active rows contiguously with matching K = 3 and N = 3 dimensions, multiplying each non-empty group by its weight matrix in one kernel and skipping empty Expert 2." src="/assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/ragged-dot.svg"/><figcaption><strong>Figure 2:</strong> Capacity-padded batched matmul (top) reserves three rows per expert. Experts assigned fewer rows waste work on padding while experts assigned more rows drop overflows. Grouped matmul with <code>jax.lax.ragged_dot</code> (bottom) uses <code>group_sizes</code> to map variable-size row blocks to expert weights in one kernel.</figcaption></figure>
+<p>However, dynamic expert load creates additional complications in distributed MoE training that are frequently addressed by dropping tokens.</p>
+<h3 id="moving-tokens-between-gpus">Moving tokens between GPUs<a aria-label="Link to section: Moving tokens between GPUs" class="heading-anchor" href="#moving-tokens-between-gpus"></a></h3>
+<p>As a baseline, multi-GPU training employs data parallelism (DP), sharding (that is, dividing) the current batch across available GPUs.
+When training large models that do not fit on a single GPU, we must also shard model weights. There are several common strategies for this.</p>
+<p>In fully-sharded data parallel (FSDP), we shard model weights across GPUs, and all-gather weights at each layer. We can think of this as “moving weights to tokens”.</p>
+<p>Large MoEs are typically trained using expert parallelism (EP): each GPU holds a subset of the experts, and tokens travel to the GPUs that hold their experts, instead of weights traveling to the tokens as in FSDP. Because each token visits only a few experts, this typically moves far less data; see <a href="https://openathena.ai/blog/expert-parallelism/">Expert Parallelism at Hero Scale</a> for the comparison.</p>
+<p>In our setup, $\mathrm{EP} = 64$ ranks each hold 6 of the $E = 384$ experts.</p>
+<p>Similarly to the expert FFN above, we’d like a standard, optimized collective that dispatches tokens to their expert ranks. If we again accept padding or truncating such that each rank sends exactly $C$ tokens (real or padding) to each expert, a simple choice is a standard all-to-all collective (e.g. <code>jax.lax.all_to_all</code>):
+we arrange the tokens into a tensor with axes <code>(src_rank, dst_rank, dst_expert, C, H)</code>, sharded in the first dimension; all-to-all acts as a transpose with a fixed sharding dimension, moving the sharded axis from <code>src_rank</code> to <code>dst_rank</code>. Combining the expert FFN outputs is a second all-to-all followed by a weighted sum over each token’s $k$ experts. So we can get away with simple all-to-all for transport, for the price of padding/truncating at $(\mathrm{EP}, E)$ granularity. In our setup, that means 64 × 384 = 24,576 fixed-size buckets. $C$ is typically chosen as the number of tokens one rank would send to one expert under uniform routing, times a capacity factor. This is the approach taken by GShard, which introduced capacity-padded all-to-all EP, and DeepSpeed-MoE.<sup class="footnote-ref" id="fnref-7"><a href="#fn-7">7</a></sup></p>
+<p>We evaluated the plain all-to-all approach in the run-up to Mochi, but found the drop rate to be unacceptably high (7% to 12%) at unit capacity factor. Raising the capacity factor significantly was a nonstarter with our limited memory headroom.</p>
+<p>As in the case of the expert FFN, we’re (in theory) saved by a more general, “ragged” version of the all-to-all primitive: <a href="https://docs.jax.dev/en/latest/_autosummary/jax.lax.ragged_all_to_all.html"><code>jax.lax.ragged_all_to_all</code></a>. The latter allows each rank to send dynamically-sized slices to arbitrary offsets in each other rank’s receive buffer. Because worst-case routing (every token assigned to one expert) is far larger than the average, sizing static receive buffers for the worst case is infeasible, so in practice we still drop tokens. However, the coarser granularity—now one buffer per receiving rank, pooled over senders and that rank’s experts—significantly reduces the likelihood of overflow. For Mochi, pooling shrinks the bucket count from 24,576 (naive all-to-all) down to just 64 (one per receiver GPU, 384× coarser).<sup class="footnote-ref" id="fnref-8"><a href="#fn-8">8</a></sup></p>
+<figure><img alt="Four GPUs send 11 rows to one GPU. With four fixed lanes of three slots, two rows drop and three slots go unused. A shared 12-row buffer fits all 11 rows with one slot to spare." src="/assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/buffer-granularity-drops.svg"/><figcaption><strong>Figure 3:</strong> Plain all-to-all sets a fixed capacity per (sender, expert) bucket, while ragged all-to-all pools capacity per receiver.</figcaption></figure>
+<p>Appealing as this approach was, we were initially unable to get good performance from our implementation based on ragged all-to-all. At the time, the ragged all-to-all backend reached only about 15% MFU, well below our 20% target, while plain all-to-all reached 24% with tuning.</p>
+<p>At launch, we used a custom implementation based on plain all-to-all transport, but with fixed buffers coarsened by a factor of 6 from (sender, expert) to (sender, receiver) — 4,096 buckets instead of 24,576. By splitting the transport into 3 waves, each reusing buffers 1/3 of the size needed for all experts at once, we bought memory headroom to increase the capacity factor to 1.15, which further lowered drop rate to 3.4% at launch. This “pooled-wave” approach is discussed in detail in <a href="https://openathena.ai/blog/expert-parallelism/">Expert Parallelism at Hero Scale</a>.</p>
+<p>We then pursued two alternative routes toward an efficient, near-dropless EP kernel:</p>
+<ol>
+<li>Porting an existing, open-source EP implementation to our JAX/XLA stack. Cursor’s Mixture-of-Kittens looked like a promising candidate at first, but was not a simple drop-in replacement in our stack (e.g. built on PyTorch’s symmetric memory implementation).</li>
+<li>Improving the performance of our implementation based on stock XLA <code>ragged_all_to_all</code>, partnering with XLA contributors at Google and NVIDIA.</li>
+</ol>
+<h2 id="a-detour-through-mixture-of-kittens">A detour through Mixture-of-Kittens<a aria-label="Link to section: A detour through Mixture-of-Kittens" class="heading-anchor" href="#a-detour-through-mixture-of-kittens"></a></h2>
+<p>Soon after we launched pre-training, the Cursor team <a href="https://cursor.com/blog/mixture-of-kittens">released</a> Mixture-of-Kittens, their expert-parallel kernel, which provided ~2× uplift in forward pass throughput and 1.5× uplift in backwards pass performance for leading open-weights models on GB300 NVL72s. This kernel employs a “megakernel” strategy: by fusing all operations together, overhead from kernel launch and setup can be eliminated and scheduling can be tightly tuned to maximize compute and comms overlap. In particular, the authors adapted the design principles from Hazy Labs’ work on kernel design,<sup class="footnote-ref" id="fnref-9"><a href="#fn-9">9</a></sup> which introduces 3 key principles for high performance multi-GPU kernels.</p>
+<ol>
+<li>Transfer mechanism. Choose the right hardware mechanism (copy engine, Tensor Memory Accelerator, or register-level instructions) to balance the performance tradeoffs between mechanisms and ensure support for the desired communications pattern.</li>
+<li>Scheduling. A fast kernel maximizes occupancy by overlapping communications with computation. This can be done within a single streaming multiprocessor (SM) by using different functional units to complete work in parallel (intra-SM) or between SMs by specializing SMs to different workloads (inter-SM).</li>
+<li>Design overheads. Most widely used libraries favor simplicity over performance. By choosing a design that exposes more user control, many sources of overhead can be significantly reduced.</li>
+</ol>
+<p>Mixture-of-Kittens optimizes the transfer mechanism by using the Tensor Memory Accelerator (TMA) which is key to enabling the central scheduling and design overhead optimizations of the megakernel. In particular, the authors want to use an inter-SM scheduling strategy, which is required to enable remote-cache reuse (both the gate and up read the same tokens during the FFN), optimize message size for bandwidth saturation, and allow cross-rack comms to preempt computation. Using the TMA transfer mechanism reduces the biggest downside of inter-SM parallelism (reduced compute throughput, since some SMs are dedicated to comms), since the mechanism fully saturates NVLink with relatively few dedicated comms SMs.</p>
+<p>The primary inter-SM scheduling optimization to allow compute-comms overlap is through heavy use of pipelining. The expert-parallel kernel decomposes relatively cleanly into a few stages (shared FFN, dispatch, expert FFN, combine) and so by splitting each batch into mini-batches, work can be highly overlapped (e.g., comm SMs dispatch minibatch 0 while compute SMs run the shared expert).</p>
+<p>These base strategies are then combined with a few eliminations of design overheads, like careful buffer design to prevent token dropping, building an optimal comms schedule for grouped-GEMMs to begin computation on partial data, and choosing push/pull-based comms to reduce signalling overhead.</p>
+<p>Given the impressive performance, and similarity to our setup in model architecture and training hardware, we decided to try to use MoK for our stack.<sup class="footnote-ref" id="fnref-10"><a href="#fn-10">10</a></sup> However, there was a central difficulty in porting effort: Mixture-of-Kittens is written for a CUDA/PyTorch stack while we use JAX/XLA. There’s three basic ways in which we approached porting MoK. The most obvious strategy is to just use <a href="https://openxla.org/xla/custom_call">XLA custom calls</a>, which has the fastest/simplest implementation but requires us to roll a training stack with both PyTorch and JAX (MoK uses PyTorch for some of its memory workspace) and renders the entire FFN layer opaque to XLA, preventing many automatic optimizations and introducing OOM risk.<sup class="footnote-ref" id="fnref-11"><a href="#fn-11">11</a></sup> The next most complex option would be to do a port of just the parts of the kernel that require PyTorch.<sup class="footnote-ref" id="fnref-12"><a href="#fn-12">12</a></sup> This reduces opaqueness but increases implementation effort and risk of subtly diverging implementations. The most complex approach is doing a full translation of the kernel into Pallas, which is the most idiomatic approach, but introduces substantial implementation risk, reduces iteration speed, and makes a faithful translation difficult because MoK relies on specific GPU hardware with poor support in Pallas.<sup class="footnote-ref" id="fnref-13"><a href="#fn-13">13</a></sup></p>
+<p>The use of coding agents allowed us to pursue all of these strategies in parallel, using results from each to inform the other implementation. However, we were unable to achieve a meaningful uplift in performance by using Mixture-of-Kittens. This is for a few reasons.</p>
+<p>First, a big reason to use inter-SM overlapping is because it allows in-network computation (certain operations can happen inside of the comms SMs), for all of the models MoK was tested on, FP8 quantization can be fused inside of the comms SM work. We do not use FP8 quantization, and so this strategy was unavailable—which increases the relative drawback of inter-SM parallelization’s reduction in peak arithmetic intensity.</p>
+<p>Secondly, we use two shared experts instead of a single shared expert. This both increases the size of a highly compute bound region (FFN computation), further increasing the disadvantage of reducing peak arithmetic intensity through inter-SM parallelization, and also makes pipelining more difficult since there is a larger amount of initial computation time to be parallelized with communication.</p>
+<p>Finally, at a high-level MoK doesn’t introduce a fundamentally different expert parallelism strategy (the basic pipelining approach was already adopted by our pooled-wave kernel). This further limited the potential upside of MoK.</p>
+<h2 id="return-to-ragged">Return to ragged<a aria-label="Link to section: Return to ragged" class="heading-anchor" href="#return-to-ragged"></a></h2>
+<p>When MoK didn’t pan out as we had hoped (and with the clock ticking on our pre-training run), we took what we learned from the experience and switched focus to improving our backend based on XLA’s ragged all-to-all collective; the latter had the right interface, and the performance issues we hit at first seemed fixable rather than fundamental.</p>
+<h3 id="how-it-works">How it works<a aria-label="Link to section: How it works" class="heading-anchor" href="#how-it-works"></a></h3>
+<p><code>jax.lax.ragged_all_to_all</code> presents a general interface for transferring variable-sized slices (along the initial axis of a tensor) to variable offsets in every other rank’s receive buffer.</p>
+<pre><code class="language-python">jax.lax.ragged_all_to_all(
+    operand,         # (N_in, ...)   input buffer on this rank
+    output,          # (N_out, ...)  receive buffer (fixed static shape)
+    input_offsets,   # (K,)          start index in operand for each update
+    send_sizes,      # (K,)          rows to send in each update
+    output_offsets,  # (K,)          landing offset in the peer's output buffer
+    recv_sizes,      # (K,)          rows received in each update
+    axis_name,       # EP mesh axis
+)
+</code></pre>
+<p>The four 1D metadata arrays have length $K$ (any multiple of $\mathrm{EP}$), giving $K / \mathrm{EP}$ updates per peer, where update $i$ targets rank $\lfloor i / (K / \mathrm{EP}) \rfloor$. Here we start with $K = \mathrm{EP}$ (one update per peer); in <a href="#making-it-fast">Making it fast</a> we increase it to $K = \mathrm{EP} \cdot E_{\text{local}}$.</p>
+<p>The interface is similar to <code>MPI_Alltoallv</code> or <code>torch.distributed.all_to_all_single</code>, which also exchange variable-sized slices between ranks. Unlike the latter, <code>ragged_all_to_all</code> accepts sizes and offsets as device tensors and runs entirely on the GPU with no host sync, using the same underlying primitives as PyTorch’s lower-level symmetric memory or specialized libraries like <a href="https://github.com/deepseek-ai/DeepEP">DeepEP</a> and <a href="https://github.com/NVIDIA/nccl-extensions/tree/main/nccl_ep">NCCL EP</a>. Compared with <code>all_to_all_single</code>, the interface of <code>ragged_all_to_all</code> is also more general, allowing multiple, non-adjacent updates per peer. This will be important later.</p>
+<p>Below is a sketch of how we use <code>ragged_all_to_all</code> to implement expert-parallel transport from a single rank’s perspective.
+First we describe a simple version where a single update is passed to, and received from, each peer.
+Then, we’ll describe our path to improving performance by moving to finer-grained updates and addressing an XLA performance bug along the way.</p>
+<p>Assume $T$ tokens per rank, $E$ experts sharded across $\mathrm{EP}$ ranks, top-$k$ routing, and model width $H$. After routing and top-$k$ selection, we have a $(Tk, H)$ tensor of tokens grouped by expert, and a length-$E$ array of integers giving the group sizes.</p>
+<ol>
+<li>All-gather send sizes. To use <code>ragged_all_to_all</code>, we need to know both the number of tokens and the offset at which we will write into each other rank’s receive buffer. To compute the offset for a given receiver rank, we need to know how many tokens ranks before us will write so we can land our update in the right place. To do this, we all-gather an $(\mathrm{EP}, E)$ matrix of token counts for all (sender, expert) pairs and take a prefix sum over lower-numbered senders for each receiver to compute <code>output_offsets</code>.</li>
+<li>Dispatch tokens with <code>ragged_all_to_all</code>. Tokens land in each rank’s receive buffer packed in sender order. Receive buffers on each rank are sized to hold the total load across its experts assuming uniform routing, times a capacity factor.</li>
+<li>Sort received tokens by expert. In the previous step, tokens arrived sorted by (sender, expert). To feed them into <code>ragged_dot</code>, we need tokens sorted by expert. We simultaneously compute the length-$E_{\text{local}}$ array of local-expert group sizes from the $(\mathrm{EP}, E)$ count matrix.</li>
+<li>Compute the expert FFNs using <code>ragged_dot</code>.</li>
+<li>Unsort output tokens. Undo the previous sort, putting tokens back in (sender, expert) order. This is required because each transfer must be a contiguous slice along the first axis.</li>
+<li>Return output tokens to the source with a second <code>ragged_all_to_all</code>.</li>
+<li>Unpermute back to tokens and take weighted sum over each token’s $k$ experts.</li>
+</ol>
+<figure><img alt="Seven stages follow token-expert rows across two ranks, from gathering routing counts and computing device-side offsets through dispatch, expert sort, grouped matmul, inverse sort, return, and router-weighted sum." src="/assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/ragged-ep-walkthrough.svg"/><figcaption><strong>Figure 4:</strong> Steps in the initial “one-update-per-peer” approach, shown for two ranks with two experts each.</figcaption></figure>
+<p>This one-update-per-peer pattern is used by <a href="https://github.com/AI-Hypercomputer/maxtext">MaxText</a> in JAX.</p>
+<h3 id="making-it-run">Making it run<a aria-label="Link to section: Making it run" class="heading-anchor" href="#making-it-run"></a></h3>
+<p>Our early experiments with an EP implementation based on <code>ragged_all_to_all</code> (referred to as “ragged EP” below) were less than promising — in our EP64 configuration, transport fell back to the legacy host-coordinated backend and we were only able to reach 15% MFU, with a large fraction of step time spent in comms.</p>
+<p>At the same time, XLA contributors at Google and NVIDIA were making rapid progress on improvements to <code>ragged_all_to_all</code> on GPUs: the existing “one-shot” kernel backend got an <a href="https://github.com/openxla/xla/commit/a49e2412123d51c715a2110acee50600e98d663e">upgraded path using multi-node NVLink</a>, and Sevin Varoglu at NVIDIA contributed a new “device-initiated” backend using NCCL’s device API to fuse synchronization (<a href="https://github.com/openxla/xla/pull/41903">xla#41903</a>). Both were behind experimental flags.</p>
+<p>Following the pre-training launch, we worked with XLA contributors to clear two early scaling hurdles (<a href="https://github.com/openxla/xla/issues/47283">xla#47283</a> → <a href="https://github.com/openxla/xla/pull/47889">xla#47889</a>, <a href="https://github.com/openxla/xla/issues/47146">xla#47146</a> → <a href="https://github.com/openxla/xla/commit/79bf62815c7cadfd263d5cdcd4e7116df13f647d">79bf628</a>) and got ragged EP working at EP64 with 20–21% MFU, clearing our initial bar but still slightly behind the pooled-wave implementation that we launched with.</p>
+<h3 id="making-it-fast">Making it fast<a aria-label="Link to section: Making it fast" class="heading-anchor" href="#making-it-fast"></a></h3>
+<p>A series of optimizations allowed ragged EP to catch up with and then surpass our launch backend, and provide a basis for further kernel optimizations to reach nearly 30% MFU:</p>
+<ol>
+<li><strong>Remove receiver-side sorting (+7.8% throughput).</strong>
+In the implementation sketched in <a href="#how-it-works">How ragged all-to-all works</a>, each rank sends only one update, which must be a contiguous slice of its tokens, to each other rank. This does not use the full generality of <code>ragged_all_to_all</code>, which allows for an arbitrary number of non-adjacent updates per receiver. We exploit this by splitting the updates into one per receiver-expert, and using <code>output_offsets</code> to place them in the receive buffer already sorted by expert (<a href="https://github.com/marin-community/marin/pull/8549">marin#8549</a>). This eliminates the receiver-side “sort” and “unsort” steps (3 and 5).
+Custom PyTorch/NCCL transports like DeepEP, NCCL-EP, and <a href="https://github.com/MoonshotAI/MoonEP">MoonEP</a> also deliver rows sorted by expert, as do approaches based on stock collectives in other stacks (e.g. FastMoE<sup class="footnote-ref" id="fnref-14"><a href="#fn-14">14</a></sup>); here we achieve this layout using stock XLA <code>ragged_all_to_all</code>.</li>
+</ol>
+<figure><img alt="Ten token rows move from four senders to GPU X. One update per sender lands in sender order and requires a local sort. One update per sender and expert lands directly in three contiguous expert groups." src="/assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/expert-sorted-layout.svg"/><figcaption><strong>Figure 5:</strong> Landing tokens directly in expert order removes the need for the receiver-side “sort” and “unsort” steps of the initial approach.</figcaption></figure>
+<ol start="2">
+<li><strong>Fix work imbalance in the copy kernel (+4.2%).</strong>
+The initial version of the device-initiated kernel in OpenXLA assigned a fixed number of CTAs to each update regardless of its size. We found this to be a bottleneck in the context of skewed routing, where update sizes and thus amount of copy work vary significantly by update, and the kernel waits on the most overloaded CTA. This was also exacerbated by (1), which subdivided updates per receiver and expert; as in the dropping discussion, more, smaller buckets have larger fluctuations relative to their mean. Our solution was to split work (tokens) evenly across CTAs and allow each CTA to walk across update boundaries; this patch was upstreamed to OpenXLA (<a href="https://github.com/openxla/xla/pull/47928">xla#47928</a>) and ships in JAX 0.12.0.</li>
+</ol>
+<figure><img alt="Eight thread blocks copy updates of 22, 6, 2 and 2 rows. With two blocks per update, the last blocks finish after 11 units. When each block takes four rows, all finish after four units." src="/assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/balanced-copy-blocks.svg"/><figcaption><strong>Figure 6:</strong> Splitting copy work evenly across SMs removes idle tails when update sizes are skewed.</figcaption></figure>
+<ol start="3">
+<li><p><strong>Shrink copy-kernel CTA grid to unlock overlap (+2.8%).</strong>
+In our August profile, <code>ragged_all_to_all</code> accounted for 1.7 s per step of exposed execution time (~10% of step time).
+The copy kernel launch configuration occupied every SM, leaving insufficient resources for compute kernels that could otherwise overlap. We found that capping the grid at 32 SMs (out of 152) allowed the copy to overlap with the shared expert and weight-gradient GEMMs, cutting exposed time in half to 0.8 s. Two further patches to the copy kernel helped to fully saturate NVLink: relative peer ordering prevents every GPU from writing to rank 0 at once, and batching eight 16-byte loads before writing keeps enough requests in flight to hide HBM latency (the latter is now largely superseded in XLA’s main branch by the addition of TMA/CFT pipelined copies in <a href="https://github.com/openxla/xla/pull/51553">xla#51553</a>).</p>
+</li>
+<li><p><strong>Overlap two expert passes (+1.6% with PGLE, not deployed)</strong>
+To stay within GPU memory, we initially split each rank’s 6 local experts into two sequential passes, enforced by a scheduling barrier.
+Subsequent changes (notably, offloading layer activations to pinned host memory) removed the original reason for two passes.
+However, we found that keeping two passes while relaxing the scheduling barrier between them (e.g. allowing pass 2 dispatch to overlap with pass 1 GEMMs) further reduced collective exposure from 40% to 19% and improved throughput with profile-guided latency estimation (PGLE) enabled. We discovered this optimization midway through the pre-training run, at which point the added throughput did not justify the additional complexity of PGLE.</p>
+</li>
+</ol>
+<figure><img alt="Two timelines show transport and compute under four schedules. Serializing two passes halves the buffer count but still finishes in 31.2 ms. Overlapping the passes with a copy kernel capped at 32 SMs and PGLE finishes in 25.4 ms and cuts full-step communication exposure from 40% to 19%." src="/assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/two-pass-overlap.svg"/><figcaption><strong>Figure 7:</strong> Forward-pass timeline of one MoE layer from one-rack GB200 XProf traces (<a href="https://github.com/marin-community/marin/pull/9179">marin#9179</a>, <a href="https://github.com/marin-community/marin/pull/9481">marin#9481</a>); one-pass and full-GPU overlap timings are illustrative.</figcaption></figure>
+<p>Altogether, transport gains compounded to ~+15%, overtaking pooled-wave on one rack (22.9% vs 22.7% MFU, <a href="https://github.com/marin-community/marin/pull/8549">marin#8549</a>) while reducing token drops from 2.7% to 0.022%. Further kernel optimizations (most notably <a href="https://github.com/marin-community/marin/pull/9332">native SM100 FlashAttention-4 kernels</a>, <a href="https://github.com/marin-community/marin/pull/9833">expert-side routing gradients</a> to avoid backward recomputation, and <a href="https://github.com/marin-community/marin/pull/9960">fused QuACK/Triton MoE kernels</a>) raised MFU to 29.4% at 4k context (30.7% at 16k context) by the end of the pre-training run.</p>
+<figure><img alt="Horizontal waterfall showing two EP64 enablers followed by paired speedups of 7.8%, 2.2%, 1.7%, and 2.8%. Compounded transport throughput rises about 15% over the first working EP64 ragged run." src="/assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/transport-speedup-waterfall.svg"/><figcaption><strong>Figure 8:</strong> Paired A/B benchmarks on one GB200 rack (64 GPUs) compound to about +15% throughput over the first working EP64 ragged run (Aug 15, 20.2% MFU on XLA’s one-shot kernel). Each label reports its paired speedup, while each bar shows its contribution to the compounded gain. Balanced blocks gained 2.2% against the same-night one-shot kernel and 4.2% against the unbalanced device kernel.</figcaption></figure>
+<h2 id="swapping-the-engine-mid-flight">Swapping the engine mid-flight<a aria-label="Link to section: Swapping the engine mid-flight" class="heading-anchor" href="#swapping-the-engine-mid-flight"></a></h2>
+<p>To minimize the risks of swapping kernels in the live training run—such as losing weeks of compute due to a subtle misconfiguration or numerical issue that we miss at first—we developed a playbook for deploying significant changes. The key step was to run every upgrade 200 steps beside the old run and accept the upgrade only after it passed a series of pre-planned gates. Typically these included validating paired metrics, like loss, drop rate, MFU, and peak device memory. For additional confidence when deploying riskier changes, such as the transition to ragged EP, we trained our d768 scaling ladder model from scratch (about 2 hours on one GB200 rack) and compared the resulting loss curve with a control.</p>
+<figure><img alt="Three aligned plots show old and new kernels around the step 146,139 checkpoint. During the 200 shared steps, loss differs by +0.0004, median MFU rises from 24.10% to 26.75%, and dropped assignments stay near 0.01%." src="/assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/paired-control-gate.svg"/><figcaption><strong>Figure 9:</strong> At step 146,139 on Sep 23, the live 11-rack run tested native SM100 FA4, tail-mask removal, and coordinated GC (<a href="https://github.com/marin-community/marin/pull/9378">marin#9378</a>). After forcing a checkpoint, both kernel versions processed 200 identical batches. Mean loss matched within bf16 noise (+0.0004), median MFU rose from 24.1% to 26.8%, and both drop rates stayed near 0.01% before promotion. The loss curves show a 20-step trailing mean. The MFU axis clips samples below 21%, including the new run’s initial warmup.</figcaption></figure>
+<p>Of the mid-run changes we deployed, only the switch from pooled-wave EP (~2.8% drop rate) to ragged EP (0.01%) significantly changed learning dynamics (as opposed to just making the kernels faster). We justified this with evidence showing that lowering drop rate increases training efficiency, reducing training time to a given loss; also, reducing the baseline drop rate would unblock planned long-context extension later in the run.</p>
+<figure><img alt="Two plots compare pooled-wave and dropless training with drops disabled during evaluation. At step 10,827, dropless loss is 2.6741 versus 2.6787 nats, and dropless training reaches the same loss in roughly 1% fewer steps." src="/assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/dropless-eval-quality.svg"/><figcaption><strong>Figure 10:</strong> A controlled one-rack <code>d768</code> ladder compared pooled-wave (~2.8% training drops) with ragged (~0.01%) on identical data and settings. Both runs were evaluated <em>without</em> drops. Dropless held-out loss was lower at every checkpoint from step 2,999 onward and finished 0.0046 nats lower (2.6741 vs. 2.6787). The final equivalent-step speedup was 1.011×, about 1% fewer steps to reach the same loss.</figcaption></figure>
+<p>With ragged transport live, we continue to upgrade the run in flight, using our validation playbook to minimize risk:</p>
+<ul>
+<li>Custom PJRT wheel with tuned 32-SM copy kernel (<a href="https://github.com/marin-community/marin/pull/9179">marin#9179</a>) on September 15 raised 11-rack MFU to 24.1%.</li>
+<li>Native SM100 FlashAttention-4 plus tail-mask removal on September 23 (the latter contributed by NVIDIA collaborators, <a href="https://github.com/marin-community/marin/pull/9378">marin#9378</a>) raised MFU to 26.8%.</li>
+<li>Compute-side MoE kernels on October 8 (<a href="https://github.com/marin-community/marin/pull/9960">marin#9960</a>) raised MFU to 29.4%.</li>
+</ul>
+<figure><img alt="Two charts share a timeline from launch to step 390,139. At the September 9 ragged expert parallelism switch, 11-rack MFU rose from 21.5% to 23.1% and token-assignment drops fell from 3.4% to about 0.01%. At 4K context, later upgrades raised MFU to 29.4%. Context extensions reached 30.7% at 16K and 33.3% at 65K, where tokens per second fell 11%. Solid drop-rate traces show logged 500-step means through step 168,250. Dashed levels show later regime medians of about 0.01%, 0.12%, and 0.035% at 4K, 16K, and 65K." src="/assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/hero-run-trajectory.svg"/><figcaption><strong>Figure 11:</strong> Marin 535B-A23B pre-training across 390k steps (18T tokens). Verified 11-rack MFU plateaus show a rise from 21.5% at launch to 29.4% at 4K context. Shaded bands mark the 16K and 65K context extensions. At 65K, quadratic attention FLOPs raised MFU while tokens per second fell 11%. The lower panel shows 500-step W&amp;B drop-rate means through step 168,250 as solid lines and later regime medians as dashed lines. Capacity factor was 1.15 at 4K and 16K, and 1.5 at 65K.</figcaption></figure>
+<h2 id="robust-moe-with-routing-imbalance">Robust MoE with routing imbalance<a aria-label="Link to section: Robust MoE with routing imbalance" class="heading-anchor" href="#robust-moe-with-routing-imbalance"></a></h2>
+<p>Later in pre-training, we extended the context length several times: from 4k to 16k around 2/3 of the way through, and from 16k to 65k at around 95%. We then performed a long-context extension for an additional 150B tokens with a 262k-token context.
+Without other changes, each context extension increased drop rate for the same reasons discussed earlier; however, we were able to keep drop rate below 0.2% throughout the rest of training by bumping the capacity factor from 1.15 to 1.5 at the transition to 65k context.</p>
+<p>SFT presented a new challenge. Based on arguments that quantile-balanced MoE adapts poorly to sudden distribution shifts during training, we planned to freeze router biases during SFT<sup class="footnote-ref" id="fnref-15"><a href="#fn-15">15</a></sup> to prevent tokens suddenly being routed to experts that have not seen them before. But the combination of distribution shift and turning off load balancing severely exacerbates token dropping; for example, we observed that during the first few steps the load on a single expert exceeded the mean by <a href="https://github.com/marin-community/marin/pull/11166">35×</a>.
+Such an extreme imbalance is not easily corrected by further increasing the capacity factor (and we were near the limit of our headroom as it was).</p>
+<p>This led us to revisit our ragged EP implementation and make further improvements to better handle the regime of severe routing imbalance.</p>
+<ol>
+<li><strong>Predetermined expert placement.</strong> Our initial workaround was to sample expert loads over the first 25 SFT steps (we saw diminishing returns going higher) and assign experts to GPUs to balance the load evenly. “Hot” experts were placed on the same rank with “cold” ones to balance the overall receive buffer load (recall that in ragged EP, truncation happens at the GPU level, <a href="https://github.com/marin-community/marin/pull/11149">marin#11149</a>).<sup class="footnote-ref" id="fnref-16"><a href="#fn-16">16</a></sup>
+This reduced the mean drop rate over early steps from 5.0% to 0.8%, and we went ahead with a full SFT run using this implementation. However, when analyzing the data from the full run, we were concerned by runaway drop rates in some layers: e.g. the final layer had a drop rate that stayed near zero for the first ~1,100 steps (about a sixth of the run) but rose to ~16% by the end. A static, predetermined placement didn’t account for mid-run dynamics.</li>
+</ol>
+<figure><img alt="Drop-rate trajectories across the 6,916-step 11-rack Hero SFT run with static expert placement and a frozen router bias. The 48-layer mean drifts from 0.6% to 1.0%, while Layer 46 climbs from 0.7% to 7.6% and Layer 47 stays near zero for the first ~1,100 steps before climbing to 15.8%." src="/assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/sft-load-and-drops.svg"/><figcaption><strong>Figure 12:</strong> Token drop rates across the 6,916-step 11-rack SFT run using static placement computed from the first 25 steps (<code>cf = 1.625</code>, frozen router bias; <a href="https://github.com/marin-community/marin/issues/8089">marin#8089</a>, <a href="https://github.com/marin-community/marin/pull/11149">marin#11149</a>). While the 48-layer mean stayed under 1% (0.6% to 1.0%), routing drift overwhelmed individual layers: Layer 47 stayed near 0.04% for the first ~1,100 steps before climbing to 15.8% by the end, and Layer 46 climbed from 0.7% to 7.6%.</figcaption></figure>
+<ol start="2">
+<li><p><strong>Replicated “hot” / shadow experts.</strong> Based on evidence that a small number of “hot” experts dominated dropping, we replicated the 6 most loaded experts on every rank (<a href="https://github.com/marin-community/marin/pull/11901">marin#11901</a>, <a href="https://github.com/marin-community/marin/pull/12299">marin#12299</a>).<sup class="footnote-ref" id="fnref-17"><a href="#fn-17">17</a></sup>
+The set of replicated experts is updated on the fly before every step, so it can adapt to routing imbalance that shifts over the course of the run. This mostly solved the drop rate issue with an acceptable 3–5% step time overhead, but worst-layer drops still approached 2% over 500 updates (<a href="https://github.com/marin-community/marin/pull/11901">marin#11901</a>).
+This motivated us to explore whether we could make our implementation fully dropless while retaining acceptable performance.</p>
+</li>
+<li><p><strong>Dropless EP via “mop-up” rounds.</strong> In our ragged EP implementation with drops, tokens are truncated on the sender rank; since each rank all-gathers the full (sender, expert) token count matrix, it can compute locally which tokens will overflow the receiver and not send them. Alternatively, we could use the same information to plan multiple “rounds” of MoE forward passes: an initial “wide” one (i.e. what we already do with drops), followed by one or more narrow “mop-up” rounds. Because both <code>ragged_all_to_all</code> and our grouped GEMM only pay for active rows, and each round reuses the same small fixed-size buffer (recomputed one round at a time in the backward pass), processing the overflow tail takes negligible extra time and constant memory regardless of the number of rounds.
+A prototype of this implementation (<a href="https://github.com/marin-community/marin/pull/12771">marin#12771</a>) adds negligible step time on top of shadow experts (2), but with zero drops.</p>
+</li>
+</ol>
+<figure><img alt="Four GPUs each have room for ten rows. Contiguous placement drops eight rows. Pairing hot and cold experts drops one row before routing shifts and four after it. Local shadow experts leave one overflow row. A second pass through the same receive buffer recovers it." src="/assets/openathena/assets/images/blog/upgrading-the-engine-in-flight/imbalance-mitigations.svg"/><figcaption><strong>Figure 13:</strong> Mop-up rounds process tokens left over after the initial pass that would otherwise be dropped.</figcaption></figure>
+<h2 id="looking-ahead">Looking ahead<a aria-label="Link to section: Looking ahead" class="heading-anchor" href="#looking-ahead"></a></h2>
+<p>Upgrading the EP engine mid-flight paid off on two fronts: it helped to take our 4k MFU from 21.5% to 29.4%, compressing our pre-training schedule by nearly a month, and significantly lowered drop rate, improving training efficiency and giving us headroom to extend context to 262k tokens.</p>
+<p>Investing in stock XLA collectives allowed us to keep our MoE implementation modular and able to leverage XLA optimizations within and across layers. It also allows us to benefit from continuing improvements to the collectives in upstream XLA.</p>
+<p>Looking forward, combining ragged transport with dynamic shadow experts and iterated mop-up passes gives us a practical route to dropless EP even under severe routing imbalance in post-training.</p>
+<h2 id="contributions-and-acknowledgements">Contributions and acknowledgements<a aria-label="Link to section: Contributions and acknowledgements" class="heading-anchor" href="#contributions-and-acknowledgements"></a></h2>
+<ul>
+<li>Matt Wittmann: Implemented the ragged all-to-all EP backend and its performance improvements and upstreamed the copy-kernel work-balancing fix to XLA. Co-wrote this post.</li>
+<li>Mark Muchane: Ported the MoK megakernel to JAX and evaluated it for Mochi. Co-wrote this post.</li>
+<li>Rafal Wojdyla: Built the EP64 hero recipe and the pooled-wave transport, and ran Mochi SFT experiments.</li>
+<li>Larry Dial: Designed the EP-vs-FSDP scaling ladder and the hero specification, tuned pooled-wave capacity, and planned the context extensions.</li>
+<li>David Hall: Scaled the JAX MoK implementation to two racks.</li>
+<li>Russell Power: Diagnosed the first ragged all-to-all performance problems at EP64.</li>
+</ul>
+<p>We thank Tejash Shah, Ben Fauber and Sara Kokkila-Schumacher (NVIDIA) for leading and supporting the collaboration; Sevin Varoglu (NVIDIA) for contributing the device-initiated ragged all-to-all kernel in XLA; Michael Reed (NVIDIA) for end-to-end tuning; and TJ Xu (NVIDIA), Oleg Shyshkov and Adrian Kuegel (Google) for reviews and fixes in XLA.</p>
+<p>We gratefully acknowledge the Jen-Hsun and Lori Huang Foundation for providing the compute for this run.</p>
+<p>We thank <a href="https://github.com/ClassicLarry">Larry Dial</a>, <a href="https://github.com/dlwh">David Hall</a>, and <a href="https://github.com/ravwojdyla">Rafal Wojdyla</a> for feedback on this post.</p>
+<script src="/assets/openathena/js/ragged-ep/mount.js" type="module"></script>
+<section class="footnotes">
+<ol>
+<li id="fn-1"><p>See e.g. <a href="https://github.com/marin-community/marin/issues/7279">marin#7279</a>, <a href="https://github.com/marin-community/marin/issues/7670">marin#7670</a>, <a href="https://github.com/marin-community/marin/issues/8077">marin#8077</a>, and <a href="https://github.com/marin-community/marin/issues/8108">marin#8108</a>.<a class="footnote" href="#fnref-1">↩</a></p></li>
+<li id="fn-2"><p>See <a href="https://openathena.ai/blog/quantile-balancing/">Mixture of Experts Quantile Balancing</a>.<a class="footnote" href="#fnref-2">↩</a></p></li>
+<li id="fn-3"><p>Lepikhin et al., <a href="https://arxiv.org/abs/2006.16668"><em>GShard: Scaling Giant Models with Conditional Computation and Automatic Sharding</em></a>, 2020.<a class="footnote" href="#fnref-3">↩</a></p></li>
+<li id="fn-4"><p>Fedus et al., <a href="https://arxiv.org/abs/2101.03961"><em>Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity</em></a>, 2021.<a class="footnote" href="#fnref-4">↩</a></p></li>
+<li id="fn-5"><p>Du et al., <a href="https://arxiv.org/abs/2112.06905"><em>GLaM: Efficient Scaling of Language Models with Mixture-of-Experts</em></a>, 2021.<a class="footnote" href="#fnref-5">↩</a></p></li>
+<li id="fn-6"><p>Popularized as “dropless MoE” by Gale et al., <a href="https://arxiv.org/abs/2211.15841"><em>MegaBlocks: Efficient Sparse Training with Mixture-of-Experts</em></a>, 2022.<a class="footnote" href="#fnref-6">↩</a></p></li>
+<li id="fn-7"><p>Rajbhandari et al., <a href="https://arxiv.org/abs/2201.05596"><em>DeepSpeed-MoE: Advancing Mixture-of-Experts Inference and Training to Power Next-Generation AI Scale</em></a>, 2022.<a class="footnote" href="#fnref-7">↩</a></p></li>
+<li id="fn-8"><p>Unless fluctuations in each bucket are perfectly correlated, the size of fluctuations in a pool of $N$ buckets shrinks relative to the mean as $1/\sqrt{N}$ if uncorrelated; thus, overflow probability falls off with increasing $N$.<a class="footnote" href="#fnref-8">↩</a></p></li>
+<li id="fn-9"><p>Sul et al., <a href="https://arxiv.org/abs/2511.13940"><em>ParallelKittens: Systematic and Practical Simplification of Multi-GPU AI Kernels</em></a>, 2025.<a class="footnote" href="#fnref-9">↩</a></p></li>
+<li id="fn-10"><p>See <a href="https://github.com/marin-community/marin/issues/8108">marin#8108</a>.<a class="footnote" href="#fnref-10">↩</a></p></li>
+<li id="fn-11"><p>Full details and implementation <a href="https://github.com/marin-community/marin/issues/8108#issuecomment-5347549179">here</a>.<a class="footnote" href="#fnref-11">↩</a></p></li>
+<li id="fn-12"><p>See <a href="https://github.com/marin-community/marin/issues/8244">marin#8244</a>.<a class="footnote" href="#fnref-12">↩</a></p></li>
+<li id="fn-13"><p>See <a href="https://github.com/marin-community/marin/issues/6597">marin#6597</a>, <a href="https://github.com/marin-community/marin/issues/7973">marin#7973</a>, and the <a href="https://github.com/marin-community/marin/tree/1b23aa93d381f90caf02212a3093bb92a64b8adc">Pallas prototype branch</a>.<a class="footnote" href="#fnref-13">↩</a></p></li>
+<li id="fn-14"><p>He et al., <a href="https://arxiv.org/abs/2103.13262"><em>FastMoE: A Fast Mixture-of-Expert Training System</em></a>, 2021.<a class="footnote" href="#fnref-14">↩</a></p></li>
+<li id="fn-15"><p>See e.g. <a href="https://www.openathena.ai/blog/marin-535b-architecture/#open-questions-and-further-considerations">Architecture Decisions for Marin 535B-A23B</a> and Lee et al., <a href="https://arxiv.org/abs/2609.08115"><em>Router Prior Bias: Preserving Base Routing Structure in MoE Post-Training</em></a>, 2026. DeepSeek-AI, <a href="https://arxiv.org/abs/2412.19437"><em>DeepSeek-V3 Technical Report</em></a>, 2024, is one precedent for freezing.<a class="footnote" href="#fnref-15">↩</a></p></li>
+<li id="fn-16"><p>Tang et al., <a href="https://arxiv.org/abs/2505.04519"><em>Pangu Ultra MoE: How to Train Your Big MoE on Ascend NPUs</em></a>, 2025, similarly used greedy expert placement once during SFT.<a class="footnote" href="#fnref-16">↩</a></p></li>
+<li id="fn-17"><p>This method was used before in He et al., <a href="https://dl.acm.org/doi/10.1145/3503221.3508418"><em>FasterMoE: Modeling and Optimizing Training of Large-Scale Dynamic Pre-Trained Models</em></a>, PPoPP 2022, where the replicated experts are called “shadow experts.”<a class="footnote" href="#fnref-17">↩</a></p></li>
+</ol>
+</section>
+<section aria-labelledby="cite-heading" class="blog-post-citation">
+<h2 id="cite-heading">Cite this post</h2>
+<div class="blog-post-citation-wrap">
+<pre class="blog-post-citation-bibtex" id="blog-post-citation-bibtex"><code class="nohighlight">@misc{wittmann2026_upgrading_the_engine_in_flight,
+  author = {Wittmann, Matthew and Muchane, Mark},
+  title = {Upgrading the Engine in Flight: Improving Expert Parallelism during Marin 535B-A23B Pre-Training},
+  year = {2026},
+  month = {dec},
+  howpublished = {\url{https://www.openathena.ai/blog/upgrading-the-engine-in-flight/}},
+  note = {Open Athena Blog}
+}</code></pre>
+<button aria-label="Copy BibTeX" class="blog-post-citation-copy" title="Copy BibTeX" type="button">
+<svg aria-hidden="true" class="icon-copy" fill="currentColor" height="16" viewbox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg"><path d="M4 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1h1v1a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h1v1z" fill-rule="evenodd"></path></svg>
+<svg aria-hidden="true" class="icon-check" fill="currentColor" height="16" viewbox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg"><path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0"></path></svg>
+</button>
+</div>
+</section>
+<script>
+(function () {
+  var btn = document.querySelector('.blog-post-citation-copy');
+  var pre = document.getElementById('blog-post-citation-bibtex');
+  if (!btn || !pre) return;
+  btn.addEventListener('click', function () {
+    var text = pre.innerText;
+    var restore = function () { btn.classList.remove('is-copied'); };
+    var done = function () {
+      btn.classList.add('is-copied');
+      setTimeout(restore, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () {});
+    } else {
+      var range = document.createRange();
+      range.selectNodeContents(pre);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      try { document.execCommand('copy'); done(); } catch (e) {}
+      sel.removeAllRanges();
+    }
+  });
+})();
+</script>
+</div>
+</div>
+<script defer="" src="/assets/openathena/js/github-hovercards.js"></script>
+<script defer="" src="/assets/openathena/js/expandable-figures.js"></script>
+<script>
+MathJax = {
+  tex: {
+    inlineMath: [['$', '$']],
+    displayMath: [['$$', '$$']]
+  },
+  output: {
+    displayOverflow: 'linebreak',
+    linebreaks: { inline: true }
+  }
+};
+</script>
+<script async="" id="MathJax-script" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+<script>
+(function() {
+  // Footnote hover previews. Skip on touch-only devices — clicking still jumps.
+  if (!window.matchMedia || !window.matchMedia('(hover: hover)').matches) return;
+
+  var refs = document.querySelectorAll('sup.footnote-ref a');
+  if (!refs.length) return;
+
+  var tooltip = document.createElement('div');
+  tooltip.className = 'fn-tooltip';
+  tooltip.setAttribute('role', 'tooltip');
+  document.body.appendChild(tooltip);
+
+  var showTimer, hideTimer, current;
+
+  function contentFor(targetId) {
+    var li = document.getElementById(targetId);
+    if (!li) return null;
+    var clone = li.cloneNode(true);
+    var backref = clone.querySelector('a.footnote');
+    if (backref) backref.remove();
+    return clone.innerHTML;
+  }
+
+  function position(refEl) {
+    var refRect = refEl.getBoundingClientRect();
+    var ttRect = tooltip.getBoundingClientRect();
+    var margin = 12;
+    var gap = 8;
+    var vw = document.documentElement.clientWidth;
+
+    var left = refRect.left + refRect.width / 2 - ttRect.width / 2;
+    left = Math.max(margin, Math.min(left, vw - ttRect.width - margin));
+
+    var spaceAbove = refRect.top;
+    var placeBelow = spaceAbove < ttRect.height + gap + margin;
+    var top = placeBelow
+      ? refRect.bottom + gap
+      : refRect.top - ttRect.height - gap;
+
+    tooltip.style.left = (left + window.scrollX) + 'px';
+    tooltip.style.top = (top + window.scrollY) + 'px';
+    tooltip.dataset.placement = placeBelow ? 'below' : 'above';
+  }
+
+  function show(refEl) {
+    clearTimeout(hideTimer);
+    var href = refEl.getAttribute('href') || '';
+    if (href.charAt(0) !== '#') return;
+    var html = contentFor(href.slice(1));
+    if (!html) return;
+    current = refEl;
+    tooltip.innerHTML = html;
+    tooltip.classList.add('visible');
+    position(refEl);
+    if (window.MathJax && window.MathJax.typesetPromise) {
+      window.MathJax.typesetPromise([tooltip]).then(function() {
+        if (current === refEl) position(refEl);
+      }).catch(function() {});
+    }
+  }
+
+  function hide() {
+    hideTimer = setTimeout(function() {
+      tooltip.classList.remove('visible');
+      current = null;
+    }, 120);
+  }
+
+  refs.forEach(function(a) {
+    a.addEventListener('mouseenter', function() {
+      clearTimeout(showTimer);
+      showTimer = setTimeout(function() { show(a); }, 80);
+    });
+    a.addEventListener('mouseleave', function() {
+      clearTimeout(showTimer);
+      hide();
+    });
+    a.addEventListener('focus', function() { show(a); });
+    a.addEventListener('blur', hide);
+  });
+
+  tooltip.addEventListener('mouseenter', function() { clearTimeout(hideTimer); });
+  tooltip.addEventListener('mouseleave', hide);
+})();
+</script>
+<script>
+(function() {
+  const content = document.querySelector('.blog-post-content');
+  const lists = document.querySelectorAll('.blog-toc-list');
+  if (!content || !lists.length) return;
+
+  const headings = Array.from(content.querySelectorAll('h1, h2, h3, h4, h5, h6'))
+    .filter(function(h) { return !h.closest('.blog-post-citation'); });
+
+  // Find the minimum heading level used so it becomes the top-level TOC entry
+  var minLevel = 6;
+  headings.forEach(function(h) {
+    var level = parseInt(h.tagName[1]);
+    if (level < minLevel) minLevel = level;
+  });
+
+  function buildToc(list) {
+    headings.forEach(function(h) {
+      var li = document.createElement('li');
+      var a = document.createElement('a');
+      a.href = '#' + h.id;
+      a.textContent = h.textContent;
+      li.appendChild(a);
+      var level = parseInt(h.tagName[1]);
+
+      if (level === minLevel) {
+        li.className = 'toc-h2';
+        li.dataset.sublist = '';
+        list.appendChild(li);
+      } else {
+        var parent = list.querySelector('li.toc-h2:last-child > ol');
+        if (!parent) {
+          parent = document.createElement('ol');
+          var lastTop = list.querySelector('li.toc-h2:last-child');
+          if (lastTop) lastTop.appendChild(parent);
+          else { li.className = 'toc-h3'; list.appendChild(li); return; }
+        }
+        li.className = 'toc-h3';
+        parent.appendChild(li);
+      }
+    });
+  }
+
+  lists.forEach(function(list) { buildToc(list); });
+
+  // Highlight active TOC entry on scroll
+  var tocLinks = document.querySelectorAll('.blog-toc-nav .blog-toc-list a');
+  if (tocLinks.length && headings.length) {
+    function updateActive() {
+      var current = null;
+      var threshold = window.innerHeight * 0.3;
+      for (var i = 0; i < headings.length; i++) {
+        if (headings[i].getBoundingClientRect().top <= threshold) current = headings[i];
+      }
+      // Find the parent top-level heading for the current heading
+      var parentH2 = null;
+      if (current) {
+        var currentLevel = parseInt(current.tagName[1]);
+        if (currentLevel === minLevel) {
+          parentH2 = current;
+        } else {
+          for (var j = Array.prototype.indexOf.call(headings, current) - 1; j >= 0; j--) {
+            if (parseInt(headings[j].tagName[1]) === minLevel) { parentH2 = headings[j]; break; }
+          }
+        }
+      }
+      var activeLink = null;
+      tocLinks.forEach(function(link) {
+        var isActive = current && link.getAttribute('href') === '#' + current.id;
+        var isParent = parentH2 && parentH2 !== current && link.getAttribute('href') === '#' + parentH2.id;
+        link.classList.toggle('active', isActive || isParent);
+        if (isActive) activeLink = link;
+      });
+
+      // Auto-scroll TOC to keep active link visible.
+      // IMPORTANT: do not use scrollIntoView — it scrolls every scrollable ancestor
+      // (including the window), which fights the user's page scroll. Adjust only
+      // the TOC's own scrollTop so the page position stays put.
+      if (activeLink && !userScrolledToc) {
+        var tocNav = document.querySelector('.blog-toc');
+        var linkRect = activeLink.getBoundingClientRect();
+        var tocRect = tocNav.getBoundingClientRect();
+        if (linkRect.bottom > tocRect.bottom || linkRect.top < tocRect.top) {
+          var target = (linkRect.top - tocRect.top) + tocNav.scrollTop
+                     - (tocRect.height - linkRect.height) / 2;
+          tocNav.scrollTop = Math.max(0, target);
+        }
+      }
+    }
+
+    // Track manual TOC scrolling
+    var userScrolledToc = false;
+    var tocEl = document.querySelector('.blog-toc');
+    var tocScrollTimer;
+    tocEl.addEventListener('scroll', function() {
+      userScrolledToc = true;
+      clearTimeout(tocScrollTimer);
+      tocScrollTimer = setTimeout(function() { userScrolledToc = false; }, 1000);
+    }, { passive: true });
+
+    window.addEventListener('scroll', updateActive, { passive: true });
+    updateActive();
+  }
+})();
+</script>
+<link href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/atom-one-light.min.css" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
+<script>hljs.highlightAll();</script>
+{% endraw %}
