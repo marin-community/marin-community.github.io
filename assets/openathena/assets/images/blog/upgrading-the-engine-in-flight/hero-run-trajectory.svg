@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 492" width="740" height="492" role="img" aria-labelledby="title desc">
+  <title id="title">MFU and token drops across pretraining</title>
+  <desc id="desc">Two charts share a timeline from launch to step 390,139. At the September 9 ragged expert parallelism switch, 11-rack MFU rose from 21.5% to 23.1% and token-assignment drops fell from 3.4% to about 0.01%. At 4K context, later upgrades raised MFU to 29.4%. Context extensions reached 30.7% at 16K and 33.3% at 65K, where tokens per second fell 11%. Solid drop-rate traces show logged 500-step means through step 168,250. Dashed levels show later regime medians of about 0.01%, 0.12%, and 0.035% at 4K, 16K, and 65K.</desc>
+  <style>
+    text { font-family: 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; }
+    .fig-title {
+      font-size: 16px; font-weight: 700; fill: #1f1e1b;
+    }
+    .fig-subtitle { font-size: 12.5px; fill: #61574d; }
+    .fig-label {
+      font-size: 12.5px; font-weight: 700; fill: #1f1e1b;
+    }
+    .fig-value {
+      font-size: 12.5px; font-weight: 700; fill: #1f1e1b;
+    }
+    .fig-tick, .fig-note { font-size: 11.5px; fill: #61574d; }
+    .grid { stroke: #d6c8b8; stroke-dasharray: 3 3; }
+    .axis, .leader { stroke: #8d8276; }
+    .event { stroke: #8d8276; stroke-width: 1.25; stroke-dasharray: 4 4; }
+    .plateau { fill: none; stroke-width: 2.5; stroke-linejoin: miter; }
+    .measured, .regime {
+      fill: none; stroke: #b53c26; stroke-width: 2; stroke-linejoin: round;
+    }
+    .regime { stroke-dasharray: 5 3; }
+  </style>
+  <rect width="740" height="492" fill="#ede4d8"/>
+  <defs>
+    <clipPath id="mfu"><rect x="63" y="102" width="643" height="136"/></clipPath>
+    <clipPath id="drops"><rect x="63" y="275" width="643" height="136"/></clipPath>
+  </defs>
+  <text class="fig-title" x="24.00" y="30.00" text-anchor="start">MFU and token drops across pretraining</text>
+  <text class="fig-subtitle" x="24.00" y="49.00" text-anchor="start">Marin 535B-A23B · 18T tokens · 390k training steps</text>
+  <text class="fig-label" x="197.68" y="73.00" text-anchor="middle">Sep 9 · Ragged EP swap</text>
+  <text class="fig-label" x="63.00" y="94.00" text-anchor="start">11-rack model FLOPs utilization</text>
+  <text class="fig-label" x="63.00" y="266.00" text-anchor="start">Token-assignment drop rate</text>
+  <line class="measured" x1="321.00" y1="262.00" x2="341.00" y2="262.00"/>
+  <text class="fig-tick" x="348.00" y="266.00" text-anchor="start">500-step W&amp;B means</text>
+  <line class="regime" x1="502.00" y1="262.00" x2="522.00" y2="262.00"/>
+  <text class="fig-tick" x="529.00" y="266.00" text-anchor="start">Later regime medians</text>
+  <rect x="63.00" y="102.00" width="643.00" height="136.00" fill="#f5efe7"/>
+  <rect x="487.48" y="102.00" width="188.62" height="136.00" fill="#cde0ec" fill-opacity="0.55"/>
+  <rect x="676.10" y="102.00" width="29.90" height="136.00" fill="#dbe2bf" fill-opacity="0.55"/>
+  <rect x="63.00" y="275.00" width="643.00" height="136.00" fill="#f5efe7"/>
+  <rect x="487.48" y="275.00" width="188.62" height="136.00" fill="#cde0ec" fill-opacity="0.55"/>
+  <rect x="676.10" y="275.00" width="29.90" height="136.00" fill="#dbe2bf" fill-opacity="0.55"/>
+  <line class="grid" x1="63.00" y1="238.00" x2="706.00" y2="238.00"/>
+  <text class="fig-tick" x="55.00" y="242.00" text-anchor="end">20%</text>
+  <line class="grid" x1="63.00" y1="204.00" x2="706.00" y2="204.00"/>
+  <text class="fig-tick" x="55.00" y="208.00" text-anchor="end">24%</text>
+  <line class="grid" x1="63.00" y1="170.00" x2="706.00" y2="170.00"/>
+  <text class="fig-tick" x="55.00" y="174.00" text-anchor="end">28%</text>
+  <line class="grid" x1="63.00" y1="136.00" x2="706.00" y2="136.00"/>
+  <text class="fig-tick" x="55.00" y="140.00" text-anchor="end">32%</text>
+  <line class="grid" x1="63.00" y1="102.00" x2="706.00" y2="102.00"/>
+  <text class="fig-tick" x="55.00" y="106.00" text-anchor="end">36%</text>
+  <line class="grid" x1="63.00" y1="405.00" x2="706.00" y2="405.00"/>
+  <text class="fig-tick" x="55.00" y="409.00" text-anchor="end">0%</text>
+  <line class="grid" x1="63.00" y1="381.36" x2="706.00" y2="381.36"/>
+  <text class="fig-tick" x="55.00" y="385.36" text-anchor="end">1%</text>
+  <line class="grid" x1="63.00" y1="357.73" x2="706.00" y2="357.73"/>
+  <text class="fig-tick" x="55.00" y="361.73" text-anchor="end">2%</text>
+  <line class="grid" x1="63.00" y1="334.09" x2="706.00" y2="334.09"/>
+  <text class="fig-tick" x="55.00" y="338.09" text-anchor="end">3%</text>
+  <line class="grid" x1="63.00" y1="310.45" x2="706.00" y2="310.45"/>
+  <text class="fig-tick" x="55.00" y="314.45" text-anchor="end">4%</text>
+  <line class="grid" x1="63.00" y1="286.82" x2="706.00" y2="286.82"/>
+  <text class="fig-tick" x="55.00" y="290.82" text-anchor="end">5%</text>
+  <line class="event" x1="197.68" y1="102.00" x2="197.68" y2="238.00"/>
+  <line class="event" x1="197.68" y1="275.00" x2="197.68" y2="411.00"/>
+  <line class="axis" x1="63.00" y1="411.00" x2="706.00" y2="411.00"/>
+  <g clip-path="url(#mfu)">
+    <path class="plateau" stroke="#a0522d" d="M 63.00,225.59 V 225.59 H 197.68"/>
+    <path class="plateau" stroke="#2a72a0" d="M 197.68,225.59 V 211.56 H 242.28"/>
+    <path class="plateau" stroke="#2a72a0" d="M 242.28,211.56 V 203.15 H 303.86"/>
+    <path class="plateau" stroke="#2a72a0" d="M 303.86,203.15 V 180.62 H 444.48"/>
+    <path class="plateau" stroke="#2a72a0" d="M 444.48,180.62 V 157.76 H 487.48"/>
+    <path class="plateau" stroke="#2a72a0" d="M 487.48,157.76 V 147.05 H 676.10"/>
+    <path class="plateau" stroke="#2a72a0" d="M 676.10,147.05 V 125.20 H 706.00"/>
+  </g>
+  <line class="leader" x1="63.00" y1="225.59" x2="71.00" y2="202.59"/>
+  <circle cx="63.00" cy="225.59" r="3.7" fill="#a0522d" stroke="#f5efe7" stroke-width="1.4"/>
+  <text class="fig-note" x="76.00" y="182.59" text-anchor="start">Launch</text>
+  <text class="fig-value" x="76.00" y="197.59" text-anchor="start">21.5%</text>
+  <line class="leader" x1="197.68" y1="211.56" x2="189.68" y2="206.56"/>
+  <circle cx="197.68" cy="211.56" r="3.7" fill="#2a72a0" stroke="#f5efe7" stroke-width="1.4"/>
+  <text class="fig-value" x="187.68" y="201.56" text-anchor="end">23.1%</text>
+  <line class="leader" x1="242.28" y1="203.15" x2="234.28" y2="172.15"/>
+  <circle cx="242.28" cy="203.15" r="3.7" fill="#2a72a0" stroke="#f5efe7" stroke-width="1.4"/>
+  <text class="fig-note" x="212.28" y="152.15" text-anchor="start">32-SM copy wheel</text>
+  <text class="fig-value" x="212.28" y="167.15" text-anchor="start">PDL off · 24.1%</text>
+  <line class="leader" x1="303.86" y1="180.62" x2="311.86" y2="195.62"/>
+  <circle cx="303.86" cy="180.62" r="3.7" fill="#2a72a0" stroke="#f5efe7" stroke-width="1.4"/>
+  <text class="fig-note" x="319.86" y="208.62" text-anchor="start">Native SM100 FA4</text>
+  <text class="fig-value" x="319.86" y="223.62" text-anchor="start">26.8%</text>
+  <line class="leader" x1="444.48" y1="157.76" x2="436.48" y2="134.76"/>
+  <circle cx="444.48" cy="157.76" r="3.7" fill="#2a72a0" stroke="#f5efe7" stroke-width="1.4"/>
+  <text class="fig-note" x="432.48" y="114.76" text-anchor="end">Fused MoE compute</text>
+  <text class="fig-value" x="432.48" y="129.76" text-anchor="end">29.4% · 4K endpoint</text>
+  <line class="leader" x1="487.48" y1="147.05" x2="495.48" y2="169.05"/>
+  <circle cx="487.48" cy="147.05" r="3.7" fill="#2a72a0" stroke="#f5efe7" stroke-width="1.4"/>
+  <text class="fig-note" x="502.48" y="182.05" text-anchor="start">16K extension</text>
+  <text class="fig-value" x="502.48" y="197.05" text-anchor="start">30.7%</text>
+  <line class="leader" x1="676.10" y1="125.20" x2="668.10" y2="118.20"/>
+  <circle cx="676.10" cy="125.20" r="3.7" fill="#2a72a0" stroke="#f5efe7" stroke-width="1.4"/>
+  <text class="fig-value" x="666.10" y="113.20" text-anchor="end">65K extension · 33.3%*</text>
+  <g clip-path="url(#drops)">
+    <polyline class="measured" points="63.41,367.09 64.24,346.97 65.06,329.27 65.88,314.21 66.71,298.28 67.53,286.72 68.36,282.66 69.18,287.60 70.00,304.26 70.83,311.07 71.65,315.75 72.48,319.32 73.30,320.31 74.12,319.51 74.95,320.55 75.77,322.84 76.60,324.92 77.42,324.97 78.25,326.65 79.07,328.28 79.89,329.60 80.72,331.07 81.54,331.94 82.37,331.82 83.19,333.15 84.01,332.74 84.84,332.60 85.66,333.12 86.49,332.81 87.31,332.98 88.13,332.70 88.96,332.27 89.78,332.55 90.61,332.15 91.43,332.13 92.25,332.11 93.08,332.18 93.90,332.27 94.73,331.73 95.55,331.92 96.37,331.66 97.20,331.54 98.02,331.21 98.85,330.71 99.67,330.62 100.49,330.73 101.32,330.52 102.14,330.29 102.97,329.95 103.79,329.86 104.62,329.51 105.44,329.17 106.26,328.96 107.09,329.62 107.91,329.01 108.74,329.13 109.56,328.70 110.38,328.42 111.21,328.65 112.03,328.63 112.86,328.16 113.68,328.23 114.50,328.47 115.33,328.42 116.15,328.16 116.98,327.52 117.80,327.43 118.62,327.76 119.45,327.50 120.27,327.26 121.10,327.35 121.92,326.95 122.74,326.86 123.57,326.98 124.39,326.65 125.22,326.74 126.04,326.48 126.87,326.53 127.69,326.43 128.51,326.29 129.34,326.34 130.16,326.60 130.99,326.20 131.81,326.67 132.63,326.55 133.46,326.10 134.28,326.13 135.11,326.01 135.93,325.51 136.75,325.89 137.58,325.61 138.40,325.72 139.23,325.65 140.05,325.56 140.87,325.65 141.70,325.32 142.52,325.68 143.35,325.35 144.17,325.42 144.99,325.04 145.82,325.37 146.64,325.32 147.47,325.39 148.29,325.09 149.11,325.11 149.94,325.06 150.76,324.99 151.59,324.73 152.41,324.85 153.24,325.11 154.06,325.16 154.88,324.66 155.71,324.78 156.53,324.85 157.36,324.68 158.18,324.59 159.00,324.54 159.83,324.57 160.65,324.49 161.48,324.42 162.30,324.42 163.12,324.28 163.95,324.49 164.77,324.52 165.60,324.35 166.42,324.31 167.24,324.38 168.07,324.45 168.89,324.33 169.72,324.09 170.54,324.19 171.36,324.23 172.19,324.05 173.01,324.40 173.84,324.14 174.66,323.97 175.48,323.90 176.31,324.19 177.13,324.14 177.96,324.38 178.78,323.95 179.61,323.81 180.43,324.02 181.25,324.00 182.08,324.02 182.90,323.55 183.73,323.93 184.55,324.02 185.37,323.86 186.20,324.33 187.02,323.93 187.85,323.90 188.67,323.57 189.49,323.45 190.32,323.64 191.14,323.31 191.97,323.81 192.79,323.41 193.61,323.95 194.44,323.74 195.26,323.93 196.09,323.64 196.91,323.55 197.73,323.71"/>
+    <polyline class="measured" points="197.73,404.82 198.56,404.81 199.38,404.80 200.21,404.81 201.03,404.80 201.85,404.79 202.68,404.80 203.50,404.80 204.33,404.78 205.15,404.80 205.98,404.80 206.80,404.78 207.62,404.80 208.45,404.80 209.27,404.78 210.10,404.78 210.92,404.79 211.74,404.78 212.57,404.76 213.39,404.75 214.22,404.77 215.04,404.77 215.86,404.74 216.69,404.77 217.51,404.75 218.34,404.75 219.16,404.73 219.98,404.74 220.81,404.73 221.63,404.71 222.46,404.72 223.28,404.73 224.10,404.73 224.93,404.73 225.75,404.73 226.58,404.74 227.40,404.73 228.23,404.74 229.05,404.73 229.87,404.73 230.70,404.73 231.52,404.71 232.35,404.72 233.17,404.74 233.99,404.73 234.82,404.73 235.64,404.73 236.47,404.74 237.29,404.74 238.11,404.74 238.94,404.72 239.76,404.72 240.59,404.73 241.41,404.74 242.23,404.77 243.06,404.73 243.88,404.74 244.71,404.75 245.53,404.74 246.35,404.73 247.18,404.73 248.00,404.71 248.83,404.74 249.65,404.76 250.47,404.74 251.30,404.74 252.12,404.74 252.95,404.74 253.77,404.74 254.60,404.71 255.42,404.74 256.24,404.74 257.07,404.72 257.89,404.73 258.72,404.73 259.54,404.75 260.36,404.74 261.19,404.75 262.01,404.74 262.84,404.75 263.66,404.75 264.48,404.73 265.31,404.74 266.13,404.74 266.96,404.77 267.78,404.76 268.60,404.76 269.43,404.74 270.25,404.75 271.08,404.76 271.90,404.72 272.72,404.76 273.55,404.74 274.37,404.75 275.20,404.74 276.02,404.77 276.84,404.75 277.67,404.77 278.49,404.73 279.32,404.77 280.14,404.78 280.97,404.77 281.79,404.78 282.61,404.78 283.44,404.76 284.26,404.76 285.09,404.77 285.91,404.77 286.73,404.75 287.56,404.78 288.38,404.77 289.21,404.77 290.03,404.77 290.85,404.78 291.68,404.78 292.50,404.75 293.33,404.77 294.15,404.77 294.97,404.76 295.80,404.76 296.62,404.76 297.45,404.75 298.27,404.78 299.09,404.77 299.92,404.78 300.74,404.77 301.57,404.77 302.39,404.76 303.22,404.78 304.04,404.78 304.86,404.78 305.69,404.76 306.51,404.78 307.34,404.76 308.16,404.78 308.98,404.77 309.81,404.78 310.63,404.77 311.46,404.76 312.28,404.78 313.10,404.77 313.93,404.74 314.75,404.76 315.58,404.78 316.40,404.78 317.22,404.78 318.05,404.78 318.87,404.78 319.70,404.78 320.52,404.77 321.34,404.78 322.17,404.78 322.99,404.77 323.82,404.79 324.64,404.79 325.46,404.79 326.29,404.77 327.11,404.78 327.94,404.78 328.76,404.79 329.59,404.76 330.41,404.78 331.23,404.76 332.06,404.78 332.88,404.78 333.71,404.78 334.53,404.79 335.35,404.78 336.18,404.78 337.00,404.78 337.83,404.78 338.65,404.79 339.47,404.79 340.30,404.80"/>
+  <line class="regime" x1="340.30" y1="404.76" x2="487.48" y2="404.76"/>
+    <circle cx="340.30" cy="404.76" r="3" fill="#f5efe7" stroke="#b53c26" stroke-width="1.5"/>
+  <line class="regime" x1="487.48" y1="402.16" x2="676.10" y2="402.16"/>
+    <circle cx="487.48" cy="402.16" r="3" fill="#f5efe7" stroke="#b53c26" stroke-width="1.5"/>
+  <line class="regime" x1="676.10" y1="404.17" x2="706.00" y2="404.17"/>
+    <circle cx="676.10" cy="404.17" r="3" fill="#f5efe7" stroke="#b53c26" stroke-width="1.5"/>
+  </g>
+  <line class="leader" x1="191.73" y1="313.71" x2="197.73" y2="323.71"/>
+  <text class="fig-value" x="188.73" y="309.71" text-anchor="end">3.4%</text>
+  <line class="leader" x1="205.73" y1="404.82" x2="209.73" y2="390.82"/>
+  <text class="fig-value" x="213.73" y="385.82" text-anchor="start">~0.01%</text>
+  <line class="leader" x1="340.30" y1="399.76" x2="348.10" y2="391.00"/>
+  <text class="fig-value" x="353.30" y="371.00" text-anchor="start">4K · ~0.01%</text>
+  <text class="fig-tick" x="353.30" y="387.00" text-anchor="start">CF 1.15</text>
+  <line class="leader" x1="487.48" y1="397.16" x2="495.28" y2="391.00"/>
+  <text class="fig-value" x="500.48" y="371.00" text-anchor="start">16K · 0.12%</text>
+  <text class="fig-tick" x="500.48" y="387.00" text-anchor="start">CF 1.15</text>
+  <line class="leader" x1="676.10" y1="399.17" x2="670.70" y2="391.00"/>
+  <text class="fig-value" x="667.10" y="371.00" text-anchor="end">65K · 0.035%</text>
+  <text class="fig-tick" x="667.10" y="387.00" text-anchor="end">CF 1.5</text>
+  <line class="axis" x1="63.00" y1="411.00" x2="63.00" y2="415.00"/>
+  <text class="fig-tick" x="63.00" y="430.00" text-anchor="middle">0</text>
+  <text class="fig-tick" x="63.00" y="446.00" text-anchor="middle">Aug 19</text>
+  <line class="axis" x1="197.68" y1="411.00" x2="197.68" y2="415.00"/>
+  <text class="fig-tick" x="197.68" y="430.00" text-anchor="middle">82k</text>
+  <text class="fig-tick" x="197.68" y="446.00" text-anchor="middle">Sep 9</text>
+  <line class="axis" x1="303.86" y1="411.00" x2="303.86" y2="415.00"/>
+  <text class="fig-tick" x="303.86" y="430.00" text-anchor="middle">146k</text>
+  <line class="axis" x1="444.48" y1="411.00" x2="444.48" y2="415.00"/>
+  <text class="fig-tick" x="444.48" y="430.00" text-anchor="middle">231k</text>
+  <line class="axis" x1="487.48" y1="411.00" x2="487.48" y2="415.00"/>
+  <text class="fig-tick" x="487.48" y="430.00" text-anchor="middle">258k</text>
+  <text class="fig-tick" x="487.48" y="446.00" text-anchor="middle">16K</text>
+  <line class="axis" x1="676.10" y1="411.00" x2="676.10" y2="415.00"/>
+  <text class="fig-tick" x="676.10" y="430.00" text-anchor="end">372k</text>
+  <text class="fig-tick" x="676.10" y="446.00" text-anchor="end">65K</text>
+  <line class="axis" x1="706.00" y1="411.00" x2="706.00" y2="415.00"/>
+  <text class="fig-tick" x="706.00" y="430.00" text-anchor="middle">390k</text>
+  <text class="fig-label" x="384.50" y="449.00" text-anchor="middle">Training step</text>
+  <text class="fig-note" x="63.00" y="474.00" text-anchor="start">*65K MFU reflects higher quadratic attention FLOPs. Tokens/s fell 11%.</text>
+</svg>

@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 330" width="740" height="330" role="img" aria-labelledby="title desc">
+<title id="title">MFU across the Marin 535B-A23B pre-training run</title>
+<desc id="desc">A staircase chart of MFU over the 390k steps of pre-training. At 4K context MFU starts at 21.5% on the launch backend on August 19, rises to 23.1% with the September 9 ragged EP swap (token drops fell from 3.4% to 0.01%), 24.1% with the copy kernel on September 15, 26.8% with FlashAttention-4, tail-mask removal and coordinated garbage collection on September 23, and 29.4% with the MoE kernels on October 9. Dashed segments show the 16K context extension at 30.7% from October 14 and the 65K extension at 33.3% from November 2, where longer sequences inflate MFU.</desc>
+<style>
+text { font-family: 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; }
+.v { font-size: 15px; font-weight: 700; }
+.n { font-size: 12.5px; font-weight: 700; fill: #1f1e1b; }
+.m { font-size: 11.5px; fill: #61574d; }
+.g { stroke: #d6c8b8; stroke-dasharray: 3 3; }
+.a { stroke: #8d8276; }
+</style>
+<rect width="740" height="330" fill="#ede4d8"/>
+<rect x="52" y="30" width="600" height="260" fill="#f5efe7"/>
+<text class="m" x="14.0" y="22.0" text-anchor="start">MFU</text>
+<line class="g" x1="52.0" y1="252.9" x2="652.0" y2="252.9"/>
+<text class="m" x="44.0" y="256.9" text-anchor="end">20%</text>
+<line class="g" x1="52.0" y1="203.3" x2="652.0" y2="203.3"/>
+<text class="m" x="44.0" y="207.3" text-anchor="end">24%</text>
+<line class="g" x1="52.0" y1="153.8" x2="652.0" y2="153.8"/>
+<text class="m" x="44.0" y="157.8" text-anchor="end">28%</text>
+<line class="g" x1="52.0" y1="104.3" x2="652.0" y2="104.3"/>
+<text class="m" x="44.0" y="108.3" text-anchor="end">32%</text>
+<line class="g" x1="52.0" y1="54.8" x2="652.0" y2="54.8"/>
+<text class="m" x="44.0" y="58.8" text-anchor="end">36%</text>
+<line class="a" x1="52.0" y1="290.0" x2="652.0" y2="290.0"/>
+<line class="a" x1="52.0" y1="290.0" x2="52.0" y2="294.0"/>
+<text class="m" x="52.0" y="308.0" text-anchor="middle">0</text>
+<line class="a" x1="205.8" y1="290.0" x2="205.8" y2="294.0"/>
+<text class="m" x="205.8" y="308.0" text-anchor="middle">100k</text>
+<line class="a" x1="359.6" y1="290.0" x2="359.6" y2="294.0"/>
+<text class="m" x="359.6" y="308.0" text-anchor="middle">200k</text>
+<line class="a" x1="513.4" y1="290.0" x2="513.4" y2="294.0"/>
+<text class="m" x="513.4" y="308.0" text-anchor="middle">300k</text>
+<line class="a" x1="652.0" y1="290.0" x2="652.0" y2="294.0"/>
+<text class="m" x="652.0" y="308.0" text-anchor="middle">390k</text>
+<text class="m" x="352.0" y="326.0" text-anchor="middle">Training step</text>
+<line class="" x1="52.0" y1="234.8" x2="664.0" y2="234.8" stroke="#6b7f1e" stroke-opacity="0.45" stroke-width="1.25" stroke-dasharray="2 3"/>
+<line class="" x1="448.1" y1="136.0" x2="664.0" y2="136.0" stroke="#6b7f1e" stroke-opacity="0.45" stroke-width="1.25" stroke-dasharray="2 3"/>
+<path d="M 664.0,234.8 H 670.0 V 136.0 H 664.0" fill="none" stroke="#6b7f1e" stroke-width="1.5"/>
+<text class="v" x="677.0" y="187.4" text-anchor="start" fill="#6b7f1e">+37%</text>
+<text class="m" x="677.0" y="203.4" text-anchor="start">at 4K</text>
+<path d="M 52.0,234.8 H 177.7" fill="none" stroke="#a0522d" stroke-width="3" stroke-linejoin="miter"/>
+<path d="M 177.7,234.8 V 214.4 H 219.3" fill="none" stroke="#2a72a0" stroke-width="3" stroke-linejoin="miter"/>
+<path d="M 219.3,214.4 V 202.1 H 276.7" fill="none" stroke="#2a72a0" stroke-width="3" stroke-linejoin="miter"/>
+<path d="M 276.7,202.1 V 169.3 H 408.0" fill="none" stroke="#2a72a0" stroke-width="3" stroke-linejoin="miter"/>
+<path d="M 408.0,169.3 V 136.0 H 448.1" fill="none" stroke="#2a72a0" stroke-width="3" stroke-linejoin="miter"/>
+<path d="M 448.1,136.0 V 120.4 H 624.1" fill="none" stroke="#2a72a0" stroke-width="3" stroke-linejoin="miter" stroke-dasharray="7 5"/>
+<path d="M 624.1,120.4 V 88.6 H 652.0" fill="none" stroke="#2a72a0" stroke-width="3" stroke-linejoin="miter" stroke-dasharray="7 5"/>
+<circle cx="52.0" cy="234.8" r="4.5" fill="#a0522d" stroke="#f5efe7" stroke-width="1.5"/>
+<text class="v" x="62.0" y="254.8" text-anchor="start" fill="#a0522d">21.5%</text>
+<text class="n" x="62.0" y="270.8" text-anchor="start">Launch</text>
+<text class="m" x="62.0" y="285.8" text-anchor="start">Aug 19</text>
+<circle cx="177.7" cy="214.4" r="4.5" fill="#2a72a0" stroke="#f5efe7" stroke-width="1.5"/>
+<text class="v" x="184.7" y="234.4" text-anchor="start" fill="#2a72a0">23.1%</text>
+<text class="n" x="184.7" y="250.4" text-anchor="start">Ragged EP</text>
+<text class="m" x="184.7" y="265.4" text-anchor="start">Sep 9</text>
+<text class="m" x="184.7" y="280.4" text-anchor="start" fill="#6b7f1e">drops 3.4% → 0.01%</text>
+<circle cx="219.3" cy="202.1" r="4.5" fill="#2a72a0" stroke="#f5efe7" stroke-width="1.5"/>
+<text class="v" x="212.3" y="158.1" text-anchor="end" fill="#2a72a0">24.1%</text>
+<text class="n" x="212.3" y="174.1" text-anchor="end">Copy kernel</text>
+<text class="m" x="212.3" y="189.1" text-anchor="end">Sep 15</text>
+<circle cx="276.7" cy="169.3" r="4.5" fill="#2a72a0" stroke="#f5efe7" stroke-width="1.5"/>
+<text class="v" x="283.7" y="189.3" text-anchor="start" fill="#2a72a0">26.8%</text>
+<text class="n" x="283.7" y="205.3" text-anchor="start">FA4, tail mask, GC</text>
+<text class="m" x="283.7" y="220.3" text-anchor="start">Sep 23</text>
+<circle cx="408.0" cy="136.0" r="4.5" fill="#2a72a0" stroke="#f5efe7" stroke-width="1.5"/>
+<text class="v" x="415.0" y="156.0" text-anchor="start" fill="#2a72a0">29.4%</text>
+<text class="n" x="415.0" y="172.0" text-anchor="start">MoE kernels</text>
+<text class="m" x="415.0" y="187.0" text-anchor="start">Oct 9</text>
+<circle cx="448.1" cy="120.4" r="4.5" fill="#f5efe7" stroke="#2a72a0" stroke-width="2"/>
+<text class="v" x="455.1" y="76.4" text-anchor="start" fill="#2a72a0">30.7%</text>
+<text class="n" x="455.1" y="92.4" text-anchor="start">16K context</text>
+<text class="m" x="455.1" y="107.4" text-anchor="start">Oct 14</text>
+<circle cx="624.1" cy="88.6" r="4.5" fill="#f5efe7" stroke="#2a72a0" stroke-width="2"/>
+<text class="v" x="617.1" y="44.6" text-anchor="end" fill="#2a72a0">33.3%</text>
+<text class="n" x="617.1" y="60.6" text-anchor="end">65K context</text>
+<text class="m" x="617.1" y="75.6" text-anchor="end">Nov 2</text>
+</svg>

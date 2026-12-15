@@ -90,5 +90,15 @@
     "highlight": "selected",
     "highlight_reason": "Major pretraining milestone and lasting end-to-end technical retrospective that connects the earlier component articles and introduces community-driven recipe iteration with Belay. A distinct local overview alongside the Snowball posttraining release; not another data-pipeline selection.",
     "review_note": "Preserve the full technical Q&A and all three source figures. The hero dashboard is a historical screenshot from the talk, not a publication-day completion snapshot."
+  },
+  {
+    "source_url": "https://openathena.ai/blog/upgrading-the-engine-in-flight/",
+    "title": "Upgrading the Engine in Flight: Improving Expert Parallelism during Marin 535B-A23B Pre-Training",
+    "decision": "include",
+    "reviewed_on": "2026-12-15",
+    "content_sha256": "d4a56f53fb57e5d0594610e92f16dfec1600c3e15f2a5e5b93fe5007d7c192e3",
+    "reason": "Technical retrospective of expert parallelism and kernel engineering during Marin 535B-A23B pretraining, with evidence from paired tests and the training run.",
+    "highlight": true,
+    "highlight_reason": "Documents fewer dropped token assignments and higher 4K-context model FLOPs utilization, with paired comparisons, in-run measurements, and interactive figures."
   }
 ]
