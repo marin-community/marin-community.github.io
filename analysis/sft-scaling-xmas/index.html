@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The quest for post-training scaling laws, Xmas Edition; Can small-data SFT experiments predict the result of large-data SFT experiments?</title>
+<meta name="claude:search" content="An interactive research writeup on whether small SFT subsets predict downstream evaluation scaling for a 67B mixture-of-experts model. Readers pick benchmarks and training mixes for one log-scale dose-response plot with fit lines and a live R-squared, then read findings, a full-suite regression table and methods. Similar to a scaling-law paper figure or lab results page.">
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <a class="skip" href="#answer">Skip to the answer</a>
+    <header class="masthead">
+      <h1>The quest for post-training scaling laws, Xmas Edition; Can small-data SFT experiments predict the result of large-data SFT experiments?</h1>
+      <div class="standfirst"><p><strong>Motivation.</strong> Over the next 9 months of the Marin project, we would like to develop workable scaling laws for post-training (<a href="https://openathena.ai/blog/the-next-9-months-of-marin/">https://openathena.ai/blog/the-next-9-months-of-marin/</a>). We are going about it the best way we know how; one experiment at a time. Today's experiment ...</p></div>
+    </header>
+
+    <main>
+      <section id="answer" class="answer" aria-label="Short answer">
+        <p><strong>Question.</strong> Can small-data SFT experiments predict the result of large-data SFT experiments?</p>
+<p><strong>Why this question?</strong> There's some reason to believe that this should work (<a href="https://arxiv.org/abs/2506.04178">https://arxiv.org/abs/2506.04178</a>), and if it does, it's a nice starting point for our post-training scaling laws. Where it fails, it can tell us where we might need to learn more.</p>
+<p><strong>So what happened?</strong> tl;dr, it worked; <em>above roughly 3,200 traces, scores on agentic and reasoning benchmarks that are well-targeted by the data mix rise roughly log-linearly with trace count up to some eval-dependent ceiling, although the rate of gain is not consistent across evals. The converse is also informative; benchmarks that a data mix fails to target do not climb or regress. Similar to what we see in pretraining, scaling trends do not generalize across data mixes.</em></p>
+<p><strong>Caveats.</strong></p>
+<ol><li>The choice of agentic harness is a major confound for agentic evals, especially on small models. PROPOSED SOLUTION: Focus on a single agentic harness for the time being.</li><li>Regression on non-targeted benchmarks is a real risk. PROPOSED SOLUTION: always conduct experiments of this kind using a standardized eval policy.</li><li>Very small subsets of new sources often regress below the base model. PROPOSED SOLUTION: Set a minimum viable scale (probably around 3,000 traces) for data experiments.</li></ol>
+      </section>
+
+      <nav class="toc" aria-label="Contents"><a href="#chart">Chart</a><a href="#protocol">Protocol</a><a href="#results">Results</a><a href="#limitations">Limitations</a><a href="#links">Sources</a></nav>
+
+      <section id="chart" aria-label="Interactive chart">
+        <div class="controls" role="group" aria-label="Chart controls">
+          <fieldset class="control-group presets">
+            <legend>Presets</legend>
+            <div class="preset-row" id="presets">
+              <button type="button" data-preset="all" aria-pressed="true">All</button>
+              <button type="button" data-preset="p1" aria-pressed="false">Phase 1</button>
+              <button type="button" data-preset="p2b" aria-pressed="false">Phase 2b</button>
+              <button type="button" data-preset="p3" aria-pressed="false">Phase 3</button>
+            </div>
+            <label class="check"><input type="checkbox" id="include-1000" /> Include 1,000-trace doses in fits (Phases 1 and 3)</label>
+          </fieldset>
+
+          <fieldset class="control-group">
+            <legend>Benchmarks</legend>
+            <div class="group-actions">
+              <button type="button" class="linkish" data-toggle-group="evals">All</button>
+              <button type="button" class="linkish" data-toggle-group="evals" data-none="1">None</button>
+            </div>
+            <div id="evals" class="checks"></div>
+          </fieldset>
+
+          <fieldset class="control-group">
+            <legend>Mixes</legend>
+            <div id="mixes" class="checks"></div>
+          </fieldset>
+        </div>
+
+        <div class="plot-wrap">
+          <div class="plot-col">
+            <div id="plot" class="plot" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div id="tooltip" class="tooltip" role="status" hidden></div>
+
+        <details class="tableview">
+          <summary>Table view of the dose data</summary>
+          <p class="fine">
+            Every dose and evaluation. Scores are percentages; scored is the number of graded items out of
+            assigned. Cut-off is the share of graded attempts that hit the reply token limit, where the record
+            stores it.
+          </p>
+          <div class="scroll">
+            <table id="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Mix</th>
+                  <th scope="col">Benchmark</th>
+                  <th scope="col">Traces</th>
+                  <th scope="col">Score</th>
+                  <th scope="col">Scored / assigned</th>
+                  <th scope="col">Cut-off</th>
+                  <th scope="col">Targeted</th>
+                  <th scope="col">Sealed</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <section id="protocol" aria-labelledby="protocol-title">
+        <div class="section-head"><h2 id="protocol-title">Protocol</h2></div>
+        <h4>Models, data and evaluations</h4>
+<div class="scroll"><table class="prose-table"><thead><tr><th></th><th>Phase 1</th><th>Phase 2b</th><th>Phase 3</th></tr></thead><tbody><tr><td>Starting model</td><td><a href="https://huggingface.co/open-athena/Grug-67B-A2B-Datakit-SFT-262K-2026.10.05/tree/ac60d9401820953943f5a56e06f36e13c86b12d6">10/05 SFT</a></td><td><a href="https://huggingface.co/open-athena/Grug-67B-A2B-Datakit-SFT-262K-2026.09.21/tree/fe666478454e79fe6027a0bab0388d9abd68f51a">09/21 SFT</a></td><td><a href="https://huggingface.co/open-athena/Grug-67B-A2B-Datakit-SFT-262K-2026.10.05/tree/ac60d9401820953943f5a56e06f36e13c86b12d6">10/05 SFT</a></td></tr><tr><td>Training data</td><td><a href="https://arxiv.org/abs/2606.24855">OpenThoughts-Agent</a> SFT-100K, 94,334 traces</td><td><a href="https://aclanthology.org/2026.findings-emnlp.131/">Open-SWE-Traces</a> MiniSweAgent traces, 9,229</td><td><a href="https://huggingface.co/datasets/ricdomolm/deepseek-synthetic">Ricardo Olmedo Synthetic</a>: seven splits (91,630), or the DeepSWE split alone (6,177)</td></tr><tr><td>Doses (traces)</td><td>1k, 3.2k, 10k, 31.6k, 94.3k</td><td>1k, 3.2k, 9.2k</td><td>1k, 3.2k, 10k, 31.6k, 91.6k; DeepSWE 1k, 3.2k, 6.2k</td></tr><tr><td>Recipe</td><td>Exp1 MuonH, constant LR <code>5e-5</code>, batch 256, 262k context, <code>ceil(traces / 200)</code> updates</td><td>AdamH <code>3e-4</code>, 3% warmup, cosine to 10%, batch 64, 65k context, 7.26 passes</td><td>as Phase 1</td></tr><tr><td>Evaluation (source protocol)</td><td>SWE-100 and full Terminal-Bench 2 (Terminus-2), BFCL, AIME</td><td>SWE-100, MiniSweAgent, 8 attempts per task</td><td>Terminal-Bench 2.1, SWE-bench Pro V2, SWE-bench Science, PaperBench Code-Dev (Pi harness, 132k); IMO-AnswerBench, IMO-ProofBench, HealthBench (Qwen 3.8 27B judge)</td></tr><tr><td>Targeted</td><td>SWE-100, Terminal-Bench 2</td><td>SWE-100</td><td>the six benchmarks with matching splits; Terminal-Bench 2.1 is held out</td></tr></tbody></table></div>
+<p>Phase 2b reproduces the plain-SFT SWE baseline from Harshit Varma's <a href="https://hrshtv.github.io/blog/plateau-dropping/">Plateau Dropping</a> experiments on Snowball (<a href="https://github.com/marin-community/marin/issues/10028">marin #10028</a>); the Plateau Dropping objective itself was not run.</p>
+<p>Each phase was evaluated the way the data's original authors evaluated it, as closely as we could reproduce: the same benchmarks, harness, context limit, attempts per task and, where needed, a comparable judge. The chart uses these source-protocol scores; how closely each phase matched is detailed under Limitations. Separately, two checkpoints were also run through Marin's standard evaluation suites (see Results).</p>
+<p>A benchmark is <strong>targeted</strong> when the mix contains training traces from its task family, and <strong>held out</strong> otherwise. Each dose is one nested sample trained with one seed. Results follow Marin's sealing policy (<a href="https://github.com/marin-community/marin/issues/10197">#10197</a>): verified infrastructure errors are excluded, model timeouts without a verdict score zero, and a cell seals at ≥90% valid attempts. Full-suite comparisons use Marin's December evaluation policy (<code>marin-2026-12-10</code>, 23 benchmarks) and an October approximation (<code>marin-2026-11-20-trial</code>, 25 benchmarks).</p>
+<h4>Analysis</h4>
+<p>The chart shows each score's change from its own base, in percentage points, against log10 training traces, with Wilson 95% error bars. Terminal-Bench 2 and 2.1 are shown as one benchmark, as are the Phase 1 and Phase 2b SWE-100 runs; each point is still measured against the base under its own protocol. Base models sit at zero in their own column and are not fitted, since zero traces has no place on a log axis. The single line is a least-squares fit over every point shown; the four mean R² values fit groups separately (per benchmark, per implementation, per implementation and base model, and only implementations that some mix reliably climbs: its largest dose's lower 95% bound is above the base's upper bound) and average them. Fits leave out points below the 90% seal and, unless "include 1k" is ticked, the 1,000-trace doses of Phases 1 and 3.</p>
+      </section>
+
+      <section id="results" aria-labelledby="results-title">
+        <div class="section-head"><h2 id="results-title">Results</h2></div>
+        <div id="finding-1"><h3>Small doses can fall below base while the model learns the trace format</h3>
+<p>At 1,000 traces, Phases 1 and 3 score well below the 10/05 SFT. Phase 1 SWE-100 drops from 36.7% to 2.0%, BFCL from 68.6% to 9.8%, and full Terminal-Bench 2 to 0.4%, with 264 of 265 scored trials timing out. On SWE-100, 52.6% of requests hit the token limit, against 0.14% at base. From 3,162 traces, the first dose on the curve, scores climb again, though some targeted benchmarks are still below base there (SWE-bench Pro V2 3.1% vs 5.9%, IMO-AnswerBench 46.7% vs 64.3%) and cross it by 10k. No doses were run between 1,000 and 3,162 traces.</p>
+<p>The dip depends on the recipe and base. In Phase 2b, the 1,000-trace dose is already <strong>above</strong> base: SWE-100 <code>pass@1</code> rises from 12.1% to 25.3% (+13.1 pp, 95% CI 9.4–17.0).</p></div>
+        <div id="finding-2"><h3>Above ~3,000 traces, targeted scores climb log-linearly until a ceiling</h3>
+<div class="scroll"><table class="prose-table"><thead><tr><th>Mix</th><th>Benchmark</th><th>3.2k</th><th>10k</th><th>31.6k</th><th>Largest dose</th></tr></thead><tbody><tr><td>Ricardo Olmedo Synthetic</td><td>SWE-bench Pro V2</td><td>3.1%</td><td>17.5%</td><td>30.4%</td><td>43.1%</td></tr><tr><td>Ricardo Olmedo Synthetic</td><td>PaperBench Code-Dev</td><td>0.8%</td><td>7.6%</td><td>17.5%</td><td>23.6%</td></tr><tr><td>Ricardo Olmedo Synthetic</td><td>IMO-AnswerBench</td><td>46.7%</td><td>68.2%</td><td>76.8%</td><td>82.0%</td></tr><tr><td>Open-SWE-Traces</td><td>SWE-100 <code>pass@1</code></td><td>27.6%</td><td>39.8%</td><td>–</td><td>–</td></tr><tr><td>OpenThoughts-Agent</td><td>SWE-100</td><td>46.2%</td><td>51.0%</td><td>53.6%</td><td>54.8%</td></tr><tr><td>OpenThoughts-Agent</td><td>BFCL (held out)</td><td>76.6%</td><td>73.5%</td><td>76.1%</td><td>75.3%</td></tr></tbody></table></div>
+<p>Curves flatten for three reasons. <strong>The data runs out:</strong> the DeepSWE split alone (6,177 traces) never beats base, reaching 5.1% on SWE-bench Pro V2 against 43.1% for the full mix. <strong>The skill saturates:</strong> Phase 1 BFCL plateaus near 75% by 3.2k, and full Terminal-Bench 2 peaks at 19.8% at 31.6k, then slips to 16.2%. <strong>The evaluation caps it:</strong> on SWE-bench Pro V2, 77–79 Alpine tasks first failed their container builds, holding valid coverage at 88%, below the 90% seal, until a musl Node installer fixed them.</p></div>
+        <div id="finding-4">
+          <h3>Gains on the targeted panel do not necessarily carry to the full suite</h3>
+<p>On the December policy, Phase 1 <code>n31623</code> gains on Terminal-Bench 2.1 (10.9%→18.4%) and DS-1000 (38.0%→47.5%) but loses heavily elsewhere: GPQA Diamond 75.3%→46.5%, IMO-AnswerBench 67.3%→30.5%, LiveCodeBench 79.9%→48.9%, IFBench 35.7%→18.7%.</p>
+<p>Phase 3 <code>pooled-nmax</code> gains on reasoning (IMO-AnswerBench 67.3%→75.5%, IMO-ProofBench 27.6%→50.8%, FrontierScience Olympiad 44.0%→60.0%) but loses on held-out benchmarks: Terminal-Bench 2.1 10.9%→5.2%, OT-TBLite 24.1%→11.4%, GenomeQA 42.9%→22.9%. On GenomeQA, the share of answers cut off at the token limit rises from 1% to 61%.</p>
+          <div class="section-note"><p>The 10/05 SFT, Phase 1 <code>n31623</code> and Phase 3 <code>pooled-nmax</code> on all 48 benchmarks of the December policy and the October approximation. Cells show the mean primary metric over graded attempts. Cut-offs mark attempts that hit the reply limit (131,072 tokens for chat, 32,768 per agent turn).</p></div>
+          <div class="table-options">
+            <label class="check"><input type="checkbox" id="show-cutoff" checked /> Show cut-off rates</label>
+          </div>
+          <div class="scroll">
+            <table id="regression-table">
+              <thead></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p class="fine" id="regression-note"></p>
+        </div>
+        <div id="finding-5"><h3>The evaluation harness can reverse the sign of a result</h3>
+<p>The same <code>pooled-nmax</code> weights score differently under the source protocol and Marin's policy suite:</p>
+<div class="scroll"><table class="prose-table"><thead><tr><th>Benchmark</th><th>Source protocol</th><th>December policy</th></tr></thead><tbody><tr><td>Terminal-Bench 2.1 (held out)</td><td>14.1% (Pi, 132k, 5 trials/task), base 4.2%</td><td>5.2% (3 trials/task), base 10.9%</td></tr><tr><td>IMO-AnswerBench</td><td>82.0% (finish notice)</td><td>75.5% (15% cut off)</td></tr><tr><td>IMO-ProofBench</td><td>60.3% (finish notice)</td><td>50.8% (20% cut off)</td></tr></tbody></table></div>
+<p>A projection transfers only when the production harness, context limit, stop tokens and judge match the ones used to fit it.</p></div>
+      </section>
+
+      <section id="limitations" aria-labelledby="limitations-title">
+        <div class="section-head"><h2 id="limitations-title">Limitations</h2></div>
+        <h4>How closely we matched each source's evaluation protocol</h4>
+<div class="scroll"><table class="prose-table"><thead><tr><th></th><th>Matched</th><th>Differed or unverifiable</th></tr></thead><tbody><tr><td><strong>Phase 1</strong> vs the <a href="https://arxiv.org/abs/2606.24855">OpenThoughts-Agent paper</a> (Section 3, Appendix G)</td><td>Terminus-2 harness in Daytona sandboxes; SWE-bench Verified-100 and full Terminal-Bench 2.0 (89 tasks); 3 trials per task, mean <code>pass@1</code>; timeouts score zero; BFCL as a held-out benchmark (123 tasks, as in the paper's BFCL-Parity)</td><td><strong>Context:</strong> we ran 64K, the paper 32K context with a 16K output cap. <strong>Timeouts:</strong> we used the default task timeouts; the paper multiplies them (×16 for 32B models, capped at 2 hours), so our agents had far less wall-clock time per task. <strong>Benchmarks:</strong> the paper's core panel includes OpenThoughts-TBLite, which Phase 1 did not run, and AIME is our addition, not in the paper. <strong>Sampling:</strong> the paper does not state temperature or top-p, so these could not be matched. <strong>Task list:</strong> we have not confirmed that our SWE-100 tasks are the paper's stratified 100.</td></tr><tr><td><strong>Phase 2b</strong> vs Harshit Varma's <a href="https://hrshtv.github.io/blog/plateau-dropping/">October post</a></td><td>MiniSweAgent; a fixed 100-task SWE-bench Verified sample; 8 attempts per task; temperature 1; <code>pass@1</code> and <code>pass@8</code></td><td><strong>Task list and harness version</strong> were never published, so our 100 tasks and MiniSweAgent 2.1.0 setup (32K context, 1,800 s cap) are a reconstruction. <strong>Absolute scores are lower:</strong> 12.1% → 39.8% <code>pass@1</code> against the post's 19.3% → 49.9%. <strong>Replicates:</strong> one training run per dose against the post's average of two.</td></tr><tr><td><strong>Phase 3</strong> vs Ricardo Olmedo's <a href="https://github.com/rdolmedo/aai-open/tree/31f8d8475fda8559be711f5179efbbb3e3b3acb6">pinned evaluation code</a></td><td>Same seven benchmarks; Pi harness for agentic tasks; 132K context; a finish notice at the thinking-budget limit; Qwen 3.8 27B judge</td><td><strong>SWE-bench Pro V2:</strong> 77–79 Alpine-based tasks could not run the Pi harness until we installed a musl build of Node, a change the reference does not make. <strong>Trials per task</strong> (e.g. 5 for Terminal-Bench 2.1, 4 for IMO-AnswerBench) are as recorded in #134; we have not confirmed they match the reference's. <strong>Reference model:</strong> the reference was run on a different model (a Mochi LoRA), so its scores are a protocol check, not a target.</td></tr></tbody></table></div>
+<p>In short: Phase 3 is the closest match, Phase 2b matches the protocol's shape but not its unpublished details, and Phase 1 differs in context length and timeouts, the two settings that most affect agentic scores.</p>
+<h4>Other limitations</h4>
+<ul><li><strong>One seed per dose.</strong> Sampling and optimization noise are mixed into dose-to-dose differences; Phase 1 Terminal-Bench 2 (R² 0.13) is probably partly noise.</li><li><strong>Pipeline bugs can fake a curve.</strong> Early Phase 1 exports dropped the end-of-turn token (<code>128009</code>, <a href="https://github.com/marin-community/marin/issues/13422">marin #13422</a>), which flattened SWE-100 to 0–0.7% at every dose until fixed. Phase 1 AIME seals that froze early (106–125 of 180 trials) inflated scores by 4–11 pp.</li><li><strong>No doses between 1,000 and 3,162 traces,</strong> so the format-learning threshold is only bracketed.</li><li><strong>One model.</strong> Everything uses Snowball 67B-A2B; slopes may differ at other scales.</li><li><strong>Full-suite evidence is thin for now.</strong> The regressions above rest on two trained checkpoints; December-policy suites for the other 15 models are running and will be added when they seal.</li><li><strong>License.</strong> <code>ricdomolm/deepseek-synthetic</code> is CC BY-NC 4.0 (non-commercial research).</li></ul>
+      </section>
+
+      <section id="links" aria-labelledby="links-title">
+        <div class="section-head"><h2 id="links-title">Sources</h2></div>
+        <ul><li>Experiment: <a href="https://github.com/marin-community/marin-logbooks/issues/134">marin-logbooks #134</a> · related: <a href="https://github.com/marin-community/marin-logbooks/issues/132">OpenThoughts-Agent #132</a>, <a href="https://github.com/marin-community/marin/issues/11337">Exp1 recipe marin #11337</a></li><li>Starting models: <a href="https://huggingface.co/open-athena/Grug-67B-A2B-Datakit-SFT-262K-2026.10.05/tree/ac60d9401820953943f5a56e06f36e13c86b12d6">10/05 SFT</a> · <a href="https://huggingface.co/open-athena/Grug-67B-A2B-Datakit-SFT-262K-2026.09.21/tree/fe666478454e79fe6027a0bab0388d9abd68f51a">09/21 SFT</a></li><li>Eval records (Filer): <a href="https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-rno2a%2Fmarin%2Fexperiments%2Fsftscale134%2Fevals%2Fseals-v1%2Fn0.json">Phase 1 base seal</a> · <a href="https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-rno2a%2Fmarin%2Fexperiments%2Fsftscale134%2Fphase3-v1%2Fevals-eos-v1%2F">Phase 3 IMO/HealthBench</a> · <a href="https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-rno2a%2Fmarin%2Fexperiments%2Fsftscale134%2Fphase3-v1%2Fevals-agentic-v2%2F">Phase 3 agentic</a></li><li>Numbers come from #134 (issue body and comments 6, 9, 10, 12, 15) and its results page of 2026-12-20, tables 0, 1, 3, 5 and 6.</li></ul>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        Charts drawn with plain SVG and no external libraries. <a href="data.json">Raw data</a> (JSON).
+        <a href="https://github.com/marin-community/marin-logbooks/issues/134">Experiment issue #134</a>.
+      </p>
+      <p class="fine">
+        <span class="mono">ricdomolm/deepseek-synthetic</span> is licensed CC BY-NC 4.0 (non-commercial academic
+        research). Raw eval records are stored internally by Marin.
+      </p>
+    </footer>
+
+    <noscript>
+      <p class="noscript">
+        The chart and its table need JavaScript. The findings above state the numbers in text.
+      </p>
+    </noscript>
+
+    <script src="app.js"></script>
+  </body>
+</html>
