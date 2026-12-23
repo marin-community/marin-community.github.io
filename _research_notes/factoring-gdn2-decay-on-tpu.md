@@ -50,6 +50,7 @@ We used each kernel’s fastest tested configuration that matched the CPU refere
 | v5e | 2.33× | 2.51× | 2.50× |
 | v5p | 2.82× | 3.36× | 3.38× |
 | v6e | 2.13× | 2.53× | — |
+{: style="width: fit-content"}
 
 We tested only 128-token chunks on v5e. On v6e, a worker failure interrupted the second seed at batch 8, so we excluded that BF16 comparison.
 
