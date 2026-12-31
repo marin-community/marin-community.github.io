@@ -100,5 +100,16 @@
     "reason": "Technical retrospective of expert parallelism and kernel engineering during Marin 535B-A23B pretraining, with evidence from paired tests and the training run.",
     "highlight": true,
     "highlight_reason": "Documents fewer dropped token assignments and higher 4K-context model FLOPs utilization, with paired comparisons, in-run measurements, and interactive figures."
+  },
+  {
+    "source_url": "https://openathena.ai/blog/the-next-9-months-of-marin/",
+    "title": "The Next 9 Months of Marin",
+    "date": "2026-12-17",
+    "reviewed_on": "2026-12-18",
+    "decision": "include",
+    "content_sha256": "3b9ad52afcbeecc4d31350a9765b8cb7bf990426784dd9e0e6ff3d5b3c84f605",
+    "reason": "Public Marin roadmap and substantive 2026 retrospective, with the team’s plans for Mochi post-training, a successor model, and a scientific post-training data commons.",
+    "highlight": true,
+    "highlight_reason": "The project roadmap gives collaborators a single reference for how the 2026 releases inform the 2027 research program and where to contribute."
   }
 ]

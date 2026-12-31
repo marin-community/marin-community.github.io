@@ -1,0 +1,311 @@
+---
+layout: mirror
+post_kind: mirror
+title: The Next 9 Months of Marin
+authors:
+- Isaac Hodes
+date: '2026-12-17'
+categories: blog
+description: 'As we begin post-training Marin 535B-A23B, “Mochi,” we share our plans
+  from now through Q3 2027: post-train Mochi, pre-train a more ambitious successor,
+  and co-develop an open commons of post-training data for science.'
+source_url: https://openathena.ai/blog/the-next-9-months-of-marin/
+canonical_url: https://www.openathena.ai/blog/the-next-9-months-of-marin/
+source_content_sha256: 3b9ad52afcbeecc4d31350a9765b8cb7bf990426784dd9e0e6ff3d5b3c84f605
+excerpt: 'As we begin post-training Marin 535B-A23B, “Mochi,” we share our plans from
+  now through Q3 2027: post-train Mochi, pre-train a more ambitious successor, and
+  co-develop an open commons of post-training data for science.'
+---
+{% raw %}
+<div class="blog-post-body">
+<aside class="blog-toc">
+<nav class="blog-toc-nav">
+<div class="blog-toc-title">Contents</div>
+<ol class="blog-toc-list"></ol>
+</nav>
+<details class="blog-toc-mobile">
+<summary class="blog-toc-title">Contents</summary>
+<ol class="blog-toc-list"></ol>
+</details>
+</aside>
+<div class="blog-post-content project-detail-body">
+<p>First, a brief review of 2026. Just a few months before the year began, David Hall was the only full-time contributor to Marin; today we are a team of 20 working across pre-training, post-training, data, and infrastructure.</p>
+<p>We started training mixture of experts (MoE) models, and we began to invest significantly into agentic and non-agentic post-training. We pre- <em>and</em> <a href="https://openathena.ai/blog/post-training-in-the-open/">post-trained Snowball,</a> a 67B-A2B MoE model, to GPT-OSS-20B quality, setting the stage for <a href="https://openathena.ai/blog/marin-535b-launch-note/">Mochi</a>, our 535B-A23B MoE model, which nearly the entire Marin team is now focused on post-training. Third-party <a href="https://eliebak.com/pretraining-index">pre-training evaluations</a> have placed it alongside other very strong models from labs we admire. We have been impressed with its performance to date, while seeing opportunities to greatly improve it in 2027.</p>
+<p>Along the way, we practiced <a href="https://openathena.ai/blog/delphi/">predicting how our models scale</a> in public. We launched an open and ongoing pre-training experiment, <a href="https://github.com/marin-community/marin/issues/9514">Marin Belay</a>, where 12 people have proposed over 100 experiments. Post-training invited many new research groups in, including researchers from Stanford, Berkeley, Tübingen University, Juelich Supercomputing Center, UT Austin, MIT, Carnegie Mellon, and Princeton. We rebuilt—entirely—our <a href="https://openathena.ai/blog/cluster-scheduling-with-iris/">cluster scheduling and management infrastructure</a>. And agents went from authoring fewer than a quarter of our commits to authoring basically 100% of them, and driving much of the development, design, review, and management process besides.</p>
+<p>Over the next 9 months—the duration of our current compute allocation—we intend to post-train that model, train a more ambitious successor model, and co-develop an open commons of post-training data for science. We have found that open development creates opportunities for serendipity and collaboration. In that spirit, I’d like to make our intentions clear to the community by outlining our current plans for Marin from now through Q3 2027.</p>
+<p>The goal of Marin is to develop the knowledge and infrastructure needed to build frontier large language models, and to share this information with the world. The models we develop along the way serve two purposes. First, they are a test of our understanding. If we cannot build a competitive model, our claims to be sharing valuable knowledge are suspect. Second, we want the models to be useful in their own right, both as objects of scientific inquiry and as tools for scientists doing their own work.</p>
+<p>Over the next 3 quarters, our plans are to double down on the successes of this year.</p>
+<ul>
+<li>From the end of 2026 through Q1 2027, we will dedicate most of our compute and effort to post-training Mochi in order to develop and share frontier-quality reinforcement learning (RL) data.</li>
+<li>From Q2 into Q3 2027, we will pre-train a significantly more capable base model on text and, likely, images. It will also be riskier and more ambitious, incorporating more novel architecture and lower precision, for example.</li>
+<li>From the time pre-training completes through Q3 2027, we will post-train this new model, building on what we learned from the first go-round with Mochi.</li>
+<li>We plan to invest even more into our collaborations with the community, in pre- and post-training. Alongside this work, we will work with academic researchers to develop a <a href="https://openathena.ai/blog/there-is-no-posttraining-data-commons/">post-training scientific data commons</a>. We will share more information on this in another post.</li>
+</ul>
+<p>In general, we view our plans as a garden of forking paths. Our plans depend on what we discover, the compute available to us, the capabilities of coding agents, and an increasingly complex international regulatory environment. We take steps forward and watch the paths unfurl before us, choosing the one that looks most promising based on what we now know, and repeat. The goal remains the same: develop and share an understanding of how frontier models are built.</p>
+<h2 id="post-training-mochi-december-26march-27">Post-training Mochi, December ’26—March ’27<a aria-label="Link to section: Post-training Mochi, December ’26—March ’27" class="heading-anchor" href="#post-training-mochi-december-26march-27"></a></h2>
+<p>Now that we have <a href="https://openathena.ai/blog/marin-mochi-pretraining-checkpoints/">shared the checkpoints</a> for Marin 535B-A23B, we have shifted our focus to post-training. You can read more about our preliminary post-training work <a href="https://openathena.ai/blog/post-training-in-the-open/">here</a>.</p>
+<p>To successfully post-train Mochi, we need to:</p>
+<ul>
+<li>Make sure our infrastructure supports the post-training pipeline we believe is most effective, and enables experimentation so that we can evolve it.</li>
+<li>Curate and create RL data that we believe is challenging, high quality, and pushes the frontier of open weights models for long-tail scientific tasks.</li>
+<li>Develop an understanding of the science of knowledge distillation—the process in which a model improves by training on the outputs of another, stronger model—and apply that information to post-training.</li>
+<li>Elicit and explain scaling laws for post-training capable of accurately predicting eval scores from small data mixes.</li>
+</ul>
+<p>Much of our effort goes to what we generally categorize as infrastructure: ensuring performant inference and training, enhancing monitoring, enabling reasonable reproducibility and determinism, iterating on RL environment management and repair, and so on.</p>
+<p>Underlying our experimental work is the loosely-held assumption that <a href="https://openathena.ai/blog/post-training-in-the-open/">what we learned by training Snowball</a> (our smaller 67B-A2B MoE) will apply to training Mochi. We know this isn’t really true. There are a number of known reasons for that, including the fact that Mochi begins RL as a stronger model than Snowball already, so tasks that are hard for Snowball may be too easy for Mochi. Because of this, we try to run Mochi directly as much as possible. Mochi has ended up using fewer tokens for the same tasks (it’s more succinct), and our inference work has turned up good performance so far. So we’ve been able to do more Mochi training runs than we initially expected.</p>
+<p>We will invest in understanding the science of supervised fine-tuning (SFT) and distillation. In particular, we’re studying the role that they play in bringing a model close enough to the frontier that RL can be efficiently used to push it beyond that point.</p>
+<p>We will spend more time uncovering and understanding RL scaling laws, which we don’t fully grasp yet. Scaling laws have been <a href="https://openathena.ai/blog/delphi/">a critical tool in our pre-training program</a>, and they would benefit us greatly were we to understand them in post-training.</p>
+<p>Finally, data is one of the <a href="https://openathena.ai/blog/there-is-no-posttraining-data-commons/">biggest gaps</a> in post-training today. We have over 5 million RL tasks <a href="https://atlas.oa.dev/">ostensibly available to us</a>, but it’s clear that many are broken due to poor task specifications, environments without the correct context or tooling, inconsistent or incorrect graders, and so on. Further, it’s not clear <em>a priori</em> which tasks are challenging enough—but not too challenging—for Mochi, and which will help it actually learn to do well at the tasks we care about. One of the ways we expect RL to be most useful is in helping to develop teachers whose capability exceeds the open frontier, so we can then distill from them to train future model generations. How we get the data that allows us to accomplish this goal is an open question. Data quality assessment, curation, repair, and generation is an area of significant exploration and investment.</p>
+<p>We have just begun our first scaled RL run, after many smaller experiments on Mochi and Snowball. We are training Mochi on up to 100,000 reinforcement learning with verifiable rewards (RLVR) tasks. They consist of a mixture of agentic and non-agentic tasks on an SFT base. We affectionately call this run “Big Mochi,” and you can track it <a href="https://github.com/marin-community/marin/issues/12798">here</a>. What we learn will inform many of our specific plans in 2027.</p>
+<h2 id="pre-training-a-better-base-model-q2q3-27">Pre-training a better base model, Q2—Q3 ’27<a aria-label="Link to section: Pre-training a better base model, Q2—Q3 ’27" class="heading-anchor" href="#pre-training-a-better-base-model-q2q3-27"></a></h2>
+<p>In this period, we intend to use the bulk of our compute to pre-train a stronger model than Mochi. We’re just beginning to discuss the parameters of this run, but so far, we are considering image input capabilities (though not image generation), as this is critical for many scientific tasks, as well as lower-precision training. In general, we want to take greater risks with this run, for the opportunity of greater rewards.</p>
+<p>We will apply the lessons from post-training to inform gaps in pre-training this model. It will be especially valuable to improve our understanding of how pre-training and post-training interact.</p>
+<p>We have already begun exploring training efficiency, including our ongoing Marin Belay experiments <a href="https://github.com/marin-community/marin/issues/9514">here</a> (with results summarized <a href="https://public.applets.marina.oa.dev/a/33801d46-e280-46f9-b994-2c78603cdf15">here</a>). Marin Belay tracks internal and community-driven experimentation with our training infrastructure at smaller scales.</p>
+<h2 id="post-training-our-next-model-q3-27">Post-training our next model, Q3 ’27<a aria-label="Link to section: Post-training our next model, Q3 ’27" class="heading-anchor" href="#post-training-our-next-model-q3-27"></a></h2>
+<p>When we finish pre-training this next model, we will continue building on the foundations we’re laying now to post-train it through September. At that point, we hope to have significantly more scientific data to support the contributors to the post-training scientific data commons effort, as well as the research community more broadly.</p>
+<h2 id="contribute-to-the-research-commons">Contribute to the research commons<a aria-label="Link to section: Contribute to the research commons" class="heading-anchor" href="#contribute-to-the-research-commons"></a></h2>
+<p>This is a slice of our plans as they stand today. Though they will change—and we will make these changes public on our <a href="https://discord.com/invite/J9CTk7pqcM">Discord</a> and on <a href="https://github.com/marin-community/marin">GitHub</a>—we hope that this post can help clarify our goals, engagement with the community, and progress to date.</p>
+<p>We are excited to continue working together to build a common understanding of AI. Join us and help us create better data and more informative evals, propose pre-training experiments on Belay, share your experience running or post-training Snowball and Mochi, and more.</p>
+<p>We gratefully acknowledge the Jen-Hsun and Lori Huang Foundation for providing the compute for this work, in addition to the generous support from the Google TPU Research Cloud. We are also excited to thank Hugging Face for their support in hosting the results of this work. More to come in 2027.</p>
+<section aria-labelledby="cite-heading" class="blog-post-citation">
+<h2 id="cite-heading">Cite this post</h2>
+<div class="blog-post-citation-wrap">
+<pre class="blog-post-citation-bibtex" id="blog-post-citation-bibtex"><code class="nohighlight">@misc{hodes2026_the_next_9_months_of_marin,
+  author = {Hodes, Isaac},
+  title = {The Next 9 Months of Marin},
+  year = {2026},
+  month = {dec},
+  howpublished = {\url{https://www.openathena.ai/blog/the-next-9-months-of-marin/}},
+  note = {Open Athena Blog}
+}</code></pre>
+<button aria-label="Copy BibTeX" class="blog-post-citation-copy" title="Copy BibTeX" type="button">
+<svg aria-hidden="true" class="icon-copy" fill="currentColor" height="16" viewbox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg"><path d="M4 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1h1v1a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h1v1z" fill-rule="evenodd"></path></svg>
+<svg aria-hidden="true" class="icon-check" fill="currentColor" height="16" viewbox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg"><path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0"></path></svg>
+</button>
+</div>
+</section>
+<script>
+(function () {
+  var btn = document.querySelector('.blog-post-citation-copy');
+  var pre = document.getElementById('blog-post-citation-bibtex');
+  if (!btn || !pre) return;
+  btn.addEventListener('click', function () {
+    var text = pre.innerText;
+    var restore = function () { btn.classList.remove('is-copied'); };
+    var done = function () {
+      btn.classList.add('is-copied');
+      setTimeout(restore, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () {});
+    } else {
+      var range = document.createRange();
+      range.selectNodeContents(pre);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      try { document.execCommand('copy'); done(); } catch (e) {}
+      sel.removeAllRanges();
+    }
+  });
+})();
+</script>
+</div>
+</div>
+<script defer="" src="/assets/openathena/js/github-hovercards.js"></script>
+<script defer="" src="/assets/openathena/js/expandable-figures.js"></script>
+<script>
+(function() {
+  // Footnote hover previews. Skip on touch-only devices — clicking still jumps.
+  if (!window.matchMedia || !window.matchMedia('(hover: hover)').matches) return;
+
+  var refs = document.querySelectorAll('sup.footnote-ref a');
+  if (!refs.length) return;
+
+  var tooltip = document.createElement('div');
+  tooltip.className = 'fn-tooltip';
+  tooltip.setAttribute('role', 'tooltip');
+  document.body.appendChild(tooltip);
+
+  var showTimer, hideTimer, current;
+
+  function contentFor(targetId) {
+    var li = document.getElementById(targetId);
+    if (!li) return null;
+    var clone = li.cloneNode(true);
+    var backref = clone.querySelector('a.footnote');
+    if (backref) backref.remove();
+    return clone.innerHTML;
+  }
+
+  function position(refEl) {
+    var refRect = refEl.getBoundingClientRect();
+    var ttRect = tooltip.getBoundingClientRect();
+    var margin = 12;
+    var gap = 8;
+    var vw = document.documentElement.clientWidth;
+
+    var left = refRect.left + refRect.width / 2 - ttRect.width / 2;
+    left = Math.max(margin, Math.min(left, vw - ttRect.width - margin));
+
+    var spaceAbove = refRect.top;
+    var placeBelow = spaceAbove < ttRect.height + gap + margin;
+    var top = placeBelow
+      ? refRect.bottom + gap
+      : refRect.top - ttRect.height - gap;
+
+    tooltip.style.left = (left + window.scrollX) + 'px';
+    tooltip.style.top = (top + window.scrollY) + 'px';
+    tooltip.dataset.placement = placeBelow ? 'below' : 'above';
+  }
+
+  function show(refEl) {
+    clearTimeout(hideTimer);
+    var href = refEl.getAttribute('href') || '';
+    if (href.charAt(0) !== '#') return;
+    var html = contentFor(href.slice(1));
+    if (!html) return;
+    current = refEl;
+    tooltip.innerHTML = html;
+    tooltip.classList.add('visible');
+    position(refEl);
+    if (window.MathJax && window.MathJax.typesetPromise) {
+      window.MathJax.typesetPromise([tooltip]).then(function() {
+        if (current === refEl) position(refEl);
+      }).catch(function() {});
+    }
+  }
+
+  function hide() {
+    hideTimer = setTimeout(function() {
+      tooltip.classList.remove('visible');
+      current = null;
+    }, 120);
+  }
+
+  refs.forEach(function(a) {
+    a.addEventListener('mouseenter', function() {
+      clearTimeout(showTimer);
+      showTimer = setTimeout(function() { show(a); }, 80);
+    });
+    a.addEventListener('mouseleave', function() {
+      clearTimeout(showTimer);
+      hide();
+    });
+    a.addEventListener('focus', function() { show(a); });
+    a.addEventListener('blur', hide);
+  });
+
+  tooltip.addEventListener('mouseenter', function() { clearTimeout(hideTimer); });
+  tooltip.addEventListener('mouseleave', hide);
+})();
+</script>
+<script>
+(function() {
+  const content = document.querySelector('.blog-post-content');
+  const lists = document.querySelectorAll('.blog-toc-list');
+  if (!content || !lists.length) return;
+
+  const headings = Array.from(content.querySelectorAll('h1, h2, h3, h4, h5, h6'))
+    .filter(function(h) { return !h.closest('.blog-post-citation'); });
+
+  // Find the minimum heading level used so it becomes the top-level TOC entry
+  var minLevel = 6;
+  headings.forEach(function(h) {
+    var level = parseInt(h.tagName[1]);
+    if (level < minLevel) minLevel = level;
+  });
+
+  function buildToc(list) {
+    headings.forEach(function(h) {
+      var li = document.createElement('li');
+      var a = document.createElement('a');
+      a.href = '#' + h.id;
+      a.textContent = h.textContent;
+      li.appendChild(a);
+      var level = parseInt(h.tagName[1]);
+
+      if (level === minLevel) {
+        li.className = 'toc-h2';
+        li.dataset.sublist = '';
+        list.appendChild(li);
+      } else {
+        var parent = list.querySelector('li.toc-h2:last-child > ol');
+        if (!parent) {
+          parent = document.createElement('ol');
+          var lastTop = list.querySelector('li.toc-h2:last-child');
+          if (lastTop) lastTop.appendChild(parent);
+          else { li.className = 'toc-h3'; list.appendChild(li); return; }
+        }
+        li.className = 'toc-h3';
+        parent.appendChild(li);
+      }
+    });
+  }
+
+  lists.forEach(function(list) { buildToc(list); });
+
+  // Highlight active TOC entry on scroll
+  var tocLinks = document.querySelectorAll('.blog-toc-nav .blog-toc-list a');
+  if (tocLinks.length && headings.length) {
+    function updateActive() {
+      var current = null;
+      var threshold = window.innerHeight * 0.3;
+      for (var i = 0; i < headings.length; i++) {
+        if (headings[i].getBoundingClientRect().top <= threshold) current = headings[i];
+      }
+      // Find the parent top-level heading for the current heading
+      var parentH2 = null;
+      if (current) {
+        var currentLevel = parseInt(current.tagName[1]);
+        if (currentLevel === minLevel) {
+          parentH2 = current;
+        } else {
+          for (var j = Array.prototype.indexOf.call(headings, current) - 1; j >= 0; j--) {
+            if (parseInt(headings[j].tagName[1]) === minLevel) { parentH2 = headings[j]; break; }
+          }
+        }
+      }
+      var activeLink = null;
+      tocLinks.forEach(function(link) {
+        var isActive = current && link.getAttribute('href') === '#' + current.id;
+        var isParent = parentH2 && parentH2 !== current && link.getAttribute('href') === '#' + parentH2.id;
+        link.classList.toggle('active', isActive || isParent);
+        if (isActive) activeLink = link;
+      });
+
+      // Auto-scroll TOC to keep active link visible.
+      // IMPORTANT: do not use scrollIntoView — it scrolls every scrollable ancestor
+      // (including the window), which fights the user's page scroll. Adjust only
+      // the TOC's own scrollTop so the page position stays put.
+      if (activeLink && !userScrolledToc) {
+        var tocNav = document.querySelector('.blog-toc');
+        var linkRect = activeLink.getBoundingClientRect();
+        var tocRect = tocNav.getBoundingClientRect();
+        if (linkRect.bottom > tocRect.bottom || linkRect.top < tocRect.top) {
+          var target = (linkRect.top - tocRect.top) + tocNav.scrollTop
+                     - (tocRect.height - linkRect.height) / 2;
+          tocNav.scrollTop = Math.max(0, target);
+        }
+      }
+    }
+
+    // Track manual TOC scrolling
+    var userScrolledToc = false;
+    var tocEl = document.querySelector('.blog-toc');
+    var tocScrollTimer;
+    tocEl.addEventListener('scroll', function() {
+      userScrolledToc = true;
+      clearTimeout(tocScrollTimer);
+      tocScrollTimer = setTimeout(function() { userScrolledToc = false; }, 1000);
+    }, { passive: true });
+
+    window.addEventListener('scroll', updateActive, { passive: true });
+    updateActive();
+  }
+})();
+</script>
+<link href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/atom-one-light.min.css" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
+<script>hljs.highlightAll();</script>
+{% endraw %}

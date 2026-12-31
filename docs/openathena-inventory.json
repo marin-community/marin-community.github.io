@@ -1,5 +1,28 @@
 [
   {
+    "source_url": "https://openathena.ai/blog/the-next-9-months-of-marin/",
+    "title": "The Next 9 Months of Marin",
+    "date": "2026-12-17",
+    "authors": [
+      "Isaac Hodes"
+    ],
+    "tags": [],
+    "source_content_sha256": "3b9ad52afcbeecc4d31350a9765b8cb7bf990426784dd9e0e6ff3d5b3c84f605",
+    "classification_reviewed_on": "2026-12-18",
+    "status": "included",
+    "reason": "Full-article classification: Public Marin roadmap and substantive 2026 retrospective, with the team’s plans for Mochi post-training, a successor model, and a scientific post-training data commons.",
+    "post": "_posts/2026-12-17-the-next-9-months-of-marin.html",
+    "mirrored_html_sha256": "2c0bc9689b39b683c9ce704581b818e3c2a9b7e00dccf8939123b624726da6bb",
+    "assets": {
+      "assets/openathena/js/expandable-figures.js": "cc86a45cdce1dc1d3e58aa38d2d3ea1a424777a1b2e268949d1fe352b736c70f",
+      "assets/openathena/js/github-hovercards.js": "a268dcc4bbddda27c7bf7f2e6b74373b6985d113152fda6d92718019fefa1252"
+    },
+    "external_dependencies": [
+      "https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js",
+      "https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/atom-one-light.min.css"
+    ]
+  },
+  {
     "source_url": "https://openathena.ai/blog/upgrading-the-engine-in-flight/",
     "title": "Upgrading the Engine in Flight: Improving Expert Parallelism during Marin 535B-A23B Pre-Training",
     "date": "2026-12-14",
